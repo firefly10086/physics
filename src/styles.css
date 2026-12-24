@@ -1,0 +1,112 @@
+:root {
+      color-scheme: light;
+    }
+    html, body {
+      min-height: 100%;
+      height: auto;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Inter, sans-serif;
+      background: #f1f5f9;
+      color: #0f172a;
+      overflow-x: hidden;
+    }
+    /* Clean range sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      border-radius: 9999px;
+      background: #cbd5e1;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 9999px;
+      background: #4f46e5;
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
+      transition: transform 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 9999px;
+      background: #4f46e5;
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
+    }
+    .panel-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .panel-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .panel-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    canvas {
+      touch-action: pan-y;
+      user-select: none;
+    }
+    #timeScrubber::-webkit-slider-thumb {
+      background: #e11d48;
+      width: 12px;
+      height: 12px;
+    }
+    #timeScrubber::-moz-range-thumb {
+      background: #e11d48;
+      width: 12px;
+      height: 12px;
+    }
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+    /* Playful, lively Home Hub animations */
+    @keyframes floatSlow {
+      0%, 100% { transform: translate(0, 0) scale(1); }
+      50% { transform: translate(16px, -12px) scale(1.05); }
+    }
+    @keyframes spinOrbit {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    @keyframes wiggleIcon {
+      0%, 100% { transform: rotate(0deg) scale(1); }
+      25% { transform: rotate(-7deg) scale(1.08); }
+      75% { transform: rotate(7deg) scale(1.08); }
+    }
+    .home-blob {
+      position: absolute;
+      border-radius: 9999px;
+      filter: blur(60px);
+      opacity: 0.55;
+      pointer-events: none;
+      animation: floatSlow 9s ease-in-out infinite;
+    }
+    .home-blob-2 { animation-delay: -3s; animation-duration: 11s; }
+    .home-blob-3 { animation-delay: -6s; animation-duration: 13s; }
+    .home-orbit-ring {
+      animation: spinOrbit 10s linear infinite;
+      transform-origin: center;
+    }
+    .home-card-pop {
+      transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.22s ease, border-color 0.2s ease;
+    }
+    .home-card-pop:hover {
+      transform: translateY(-4px) scale(1.012);
+      box-shadow: 0 14px 28px -10px rgba(79, 70, 229, 0.16), 0 4px 10px -4px rgba(15, 23, 42, 0.06);
+    }
+    .home-card-pop:hover .home-icon-bounce {
+      animation: wiggleIcon 0.48s ease-in-out;
+    }

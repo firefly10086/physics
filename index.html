@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>力学轨迹沙盒 — 高中物理可视化实验 (MVP)</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="stylesheet" href="./src/styles.css" />
+</head>
+<body class="flex flex-col min-h-screen bg-slate-100 overflow-x-hidden overflow-y-auto">
+  <!-- ==================== VIEW 1: 首页大厅 (模块分类入口) ==================== -->
+  <div id="viewHome" class="relative overflow-hidden min-h-screen bg-gradient-to-br from-sky-50 via-amber-50/40 to-violet-50 px-4 py-6 sm:px-8 sm:py-9">
+    <!-- Playful soft floating background blobs -->
+    <div class="home-blob w-72 h-72 bg-sky-200/70 -top-16 -left-16"></div>
+    <div class="home-blob home-blob-2 w-80 h-80 bg-amber-200/55 top-32 -right-20"></div>
+    <div class="home-blob home-blob-3 w-72 h-72 bg-violet-200/60 bottom-0 left-1/3"></div>
+    <div class="relative z-10 max-w-6xl mx-auto space-y-6">
+
+      <!-- Brand Header -->
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-500 via-sky-500 to-teal-400 text-white flex items-center justify-center shadow-lg shadow-indigo-200/80">
+            <svg class="w-7 h-7" viewBox="0 0 32 32" fill="none">
+              <circle cx="16" cy="16" r="4" fill="white"/>
+              <g class="home-orbit-ring">
+                <ellipse cx="16" cy="16" rx="12" ry="5.2" stroke="white" stroke-width="1.8" opacity="0.9" transform="rotate(-24 16 16)"/>
+                <circle cx="27" cy="11.5" r="2.3" fill="#fde047"/>
+              </g>
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="text-xl sm:text-2xl font-extrabold bg-gradient-to-r from-indigo-700 via-sky-600 to-violet-600 bg-clip-text text-transparent tracking-tight">物理轨迹沙盒</h1>
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">Play & Learn</span>
+            </div>
+            <p class="text-xs sm:text-sm text-slate-600 mt-0.5">把抽象的力、场、轨道变成能拽、能撞、能玩的小实验 ✨</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 text-xs font-semibold">
+          <span class="bg-white/90 backdrop-blur border border-indigo-100 text-indigo-700 px-3 py-1.5 rounded-full shadow-sm">🎯 9 大分区 · 23 个模型</span>
+        </div>
+      </div>
+
+      <!-- Two Top-Level Mode Boxes -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+
+        <!-- Box 1: 普通模式 (spans 2 cols on desktop) -->
+        <div class="lg:col-span-2 home-card-pop bg-white/90 backdrop-blur rounded-3xl border border-indigo-100/80 shadow-md shadow-indigo-100/50 overflow-hidden flex flex-col">
+          <div class="px-5 py-4 border-b border-slate-100 bg-gradient-to-r from-indigo-50/70 to-white flex items-center justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="text-base sm:text-lg font-bold text-slate-900">普通模式</span>
+                <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">经典实验区</span>
+              </div>
+              <p class="text-xs text-slate-500 mt-0.5">按高中物理知识模块分区，点进任意模型即可自由调参、看受力分解与能量动量曲线</p>
+            </div>
+            <button id="btnQuickEnterLast" class="shrink-0 text-xs font-semibold px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+              进入实验台 →
+            </button>
+          </div>
+
+          <div class="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4" id="normalModeGrid">
+            <!-- Populated dynamically by JS -->
+          </div>
+        </div>
+
+        <!-- Box 2: 脑洞模式 (UI shell only, ready for next design discussion) -->
+        <div class="home-card-pop bg-white/90 backdrop-blur rounded-3xl border-2 border-violet-200 shadow-md shadow-violet-100/60 overflow-hidden flex flex-col">
+          <div class="px-5 py-4 border-b border-violet-100 bg-gradient-to-br from-violet-50 via-fuchsia-50/40 to-white">
+            <div class="flex items-center gap-2">
+              <span class="text-base sm:text-lg font-bold text-slate-900">脑洞模式</span>
+              <span class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-gradient-to-r from-violet-100 to-fuchsia-100 text-violet-700 border border-violet-200/70"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>已开放 · 自由拼装</span>
+            </div>
+            <p class="text-xs text-slate-600 mt-1">完全开放的实验画布：想放什么物块、轨道、场或连杆都由学生自己摆出来</p>
+          </div>
+
+          <div class="p-5 flex-1 flex flex-col justify-between gap-5">
+            <div class="space-y-3">
+              <div class="text-xs font-semibold text-slate-500">规划中的自由搭建组件</div>
+              <div class="grid grid-cols-2 gap-2 text-xs text-slate-600">
+                <div class="rounded-lg bg-slate-50 border border-slate-200/80 px-2.5 py-2 flex items-center gap-1.5"><span>🧱</span><span>任意刚体/木块</span></div>
+                <div class="rounded-lg bg-slate-50 border border-slate-200/80 px-2.5 py-2 flex items-center gap-1.5"><span>📐</span><span>自由拼接轨道</span></div>
+                <div class="rounded-lg bg-slate-50 border border-slate-200/80 px-2.5 py-2 flex items-center gap-1.5"><span>🧲</span><span>电磁场区域</span></div>
+                <div class="rounded-lg bg-slate-50 border border-slate-200/80 px-2.5 py-2 flex items-center gap-1.5"><span>🪐</span><span>引力天体源</span></div>
+                <div class="rounded-lg bg-slate-50 border border-slate-200/80 px-2.5 py-2 flex items-center gap-1.5"><span>🧵</span><span>绳索与滑轮</span></div>
+                <div class="rounded-lg bg-slate-50 border border-slate-200/80 px-2.5 py-2 flex items-center gap-1.5"><span>🌀</span><span>轻弹簧/阻尼</span></div>
+              </div>
+            </div>
+
+            <button id="btnEnterBrain" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-pink-500 hover:opacity-95 text-white text-sm font-bold shadow-sm transition flex items-center justify-center gap-1.5">
+              <span>✨</span>
+              <span>进入脑洞实验室 🚀</span>
+            </button>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Live Extended Subject Modules: 天体运动 / 电磁场 / 光学与波 -->
+      <div class="space-y-2">
+        <div class="flex items-center justify-between px-1">
+          <div class="text-sm font-bold text-slate-800">拓展专题模块（已上线）</div>
+          <span class="text-[11px] text-slate-500">点击任意试题模型直接进入互动实验</span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4" id="extraModulesGrid">
+          <!-- Populated dynamically by JS -->
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ==================== VIEW 2: 脑洞模式 (ECS 自由叠加物理沙盒 v0.1) ==================== -->
+  <div id="viewBrain" class="hidden min-h-screen flex flex-col bg-slate-100">
+    <header class="shrink-0 bg-white border-b border-slate-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2 z-20">
+      <div class="flex items-center gap-2 min-w-0">
+        <button id="btnBrainBackHome" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 shrink-0 transition">← 首页</button>
+        <div class="leading-tight truncate">
+          <div class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+            <span>脑洞模式</span>
+            <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-violet-100 text-violet-700">自由叠加 v0.1</span>
+          </div>
+          <div class="text-[11px] text-slate-500 hidden sm:block">物体 · 轨道 · 力场 · 弹簧自由耦合，运行前自动体检物理条件</div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+        <!-- Pre-run Condition Linter Badge -->
+        <button id="btnBrainLint" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg border transition flex items-center gap-1 bg-emerald-50 border-emerald-200 text-emerald-700">
+          <span id="brainLintDot">✓</span>
+          <span id="brainLintText">条件完整</span>
+        </button>
+
+        <div class="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-md px-2 py-1">
+          <span class="text-[11px] text-slate-500">倍速</span>
+          <input type="number" id="brainSpeedInput" min="0.05" max="3" step="0.05" value="0.6" class="w-11 text-xs font-semibold text-right bg-transparent text-slate-800 outline-none tabular" />
+          <span class="text-[11px] text-slate-500">×</span>
+        </div>
+
+        <button id="btnBrainShare" class="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100 transition" title="复制当前场景分享链接">分享链接</button>
+        <button id="btnBrainDemo" class="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100 transition">复合示例</button>
+        <button id="btnBrainClear" class="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-rose-50 hover:text-rose-600 transition">清空</button>
+        <button id="btnBrainToNormal" class="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition">普通模式</button>
+      </div>
+    </header>
+
+    <!-- Collapsible Pre-run Linter Checklist Drawer -->
+    <div id="brainLintDrawer" class="hidden bg-white border-b border-slate-200 px-4 py-2.5 text-xs space-y-1.5 shadow-sm z-10"></div>
+
+    <div class="flex-1 flex flex-col lg:flex-row gap-3 p-2.5 lg:p-3 min-h-[520px]">
+      <!-- Left Component Toolbox -->
+      <aside class="w-full lg:w-56 shrink-0 bg-white rounded-xl border border-slate-200 p-3 space-y-3 shadow-sm">
+        <div class="text-xs font-bold text-slate-800 flex items-center justify-between">
+          <span>+ 添加积木构件</span>
+          <button id="btnBrainToggleG" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 transition">g=10</button>
+        </div>
+
+        <div class="space-y-1.5 text-xs">
+          <div class="font-semibold text-[10px] text-slate-400 uppercase tracking-wide">物体 (Body)</div>
+          <button type="button" data-add="body" class="brain-add-btn w-full text-left px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:border-blue-300 hover:bg-blue-50/60 transition flex items-center gap-2"><span>🧱</span><span>木块 / 带电小球</span></button>
+
+          <div class="font-semibold text-[10px] text-slate-400 uppercase tracking-wide pt-1">表面 (Surface)</div>
+          <button type="button" data-add="flat" class="brain-add-btn w-full text-left px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:border-slate-400 hover:bg-slate-100 transition flex items-center gap-2"><span>➖</span><span>水平轨道 / 传送带</span></button>
+          <button type="button" data-add="slope" class="brain-add-btn w-full text-left px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:border-slate-400 hover:bg-slate-100 transition flex items-center gap-2"><span>📐</span><span>斜面轨道</span></button>
+          <button type="button" data-add="arc" class="brain-add-btn w-full text-left px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:border-indigo-300 hover:bg-indigo-50/60 transition flex items-center gap-2"><span>◔</span><span>圆弧轨道（竖直圆）</span></button>
+
+          <div class="font-semibold text-[10px] text-slate-400 uppercase tracking-wide pt-1">力场 (Field)</div>
+          <button type="button" data-add="efield" class="brain-add-btn w-full text-left px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:border-rose-300 hover:bg-rose-50/60 transition flex items-center gap-2"><span>⚡</span><span>匀强电场区域 E</span></button>
+          <button type="button" data-add="bfield" class="brain-add-btn w-full text-left px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:border-sky-300 hover:bg-sky-50/60 transition flex items-center gap-2"><span>🧲</span><span>匀强磁场区域 B</span></button>
+          <button type="button" data-add="gravity" class="brain-add-btn w-full text-left px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:border-amber-300 hover:bg-amber-50/60 transition flex items-center gap-2"><span>🪐</span><span>点引力源 GM</span></button>
+
+          <div class="font-semibold text-[10px] text-slate-400 uppercase tracking-wide pt-1">连接 (Link)</div>
+          <button type="button" data-add="spring" class="brain-add-btn w-full text-left px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:border-teal-300 hover:bg-teal-50/60 transition flex items-center gap-2"><span>🌀</span><span>轻弹簧（绑定物体）</span></button>
+        </div>
+        <div class="pt-2 border-t border-slate-100 space-y-1.5">
+          <div class="font-semibold text-[10px] text-slate-400 uppercase tracking-wide">一键起步模板</div>
+          <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+            <button type="button" data-btpl="slope_e" class="px-2 py-1.5 rounded-lg border border-violet-200 bg-violet-50/70 text-violet-800 hover:bg-violet-100 font-medium transition">斜面+电场</button>
+            <button type="button" data-btpl="slope_hit" class="px-2 py-1.5 rounded-lg border border-amber-200 bg-amber-50/70 text-amber-800 hover:bg-amber-100 font-medium transition">斜面撞球</button>
+            <button type="button" data-btpl="dual_spring" class="px-2 py-1.5 rounded-lg border border-teal-200 bg-teal-50/70 text-teal-800 hover:bg-teal-100 font-medium transition">双球弹簧</button>
+            <button type="button" data-btpl="em_combo" class="px-2 py-1.5 rounded-lg border border-sky-200 bg-sky-50/70 text-sky-800 hover:bg-sky-100 font-medium transition">复合场偏转</button>
+          </div>
+        </div>
+        <div class="text-[11px] text-slate-400 leading-relaxed pt-1 border-t border-slate-100">
+          支持物块碰撞、端点磁吸连接；拖拽空白处平移视角。
+        </div>
+      </aside>
+
+      <!-- Center Live ECS Canvas + Collapsible v-t / Ek Chart -->
+      <div class="flex-1 flex flex-col gap-2 min-w-0">
+      <main class="flex-1 relative min-h-[440px] sm:min-h-[520px] lg:min-h-[620px] bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm" id="brainCanvasWrap">
+        <canvas id="brainCanvas" class="w-full h-full block cursor-grab" style="touch-action: none;"></canvas>
+
+        <div class="absolute top-3 left-3 flex flex-wrap items-center gap-1.5 pointer-events-none">
+          <div id="brainStatusBadge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-white/95 border border-slate-200 text-slate-700 shadow-sm backdrop-blur">
+            编辑模式 · 拖动空白处平移视角
+          </div>
+        </div>
+
+        <!-- Camera Pan/Zoom Controls (Top Right) -->
+        <div class="absolute top-3 right-3 flex items-center gap-1 bg-white/95 border border-slate-200 rounded-lg p-1 shadow-sm backdrop-blur z-10">
+          <button id="btnBrainZoomOut" title="缩小" class="w-7 h-7 rounded hover:bg-slate-100 text-slate-700 font-bold text-sm transition">−</button>
+          <span id="brainZoomLabel" class="text-[11px] font-semibold text-slate-600 tabular w-10 text-center">100%</span>
+          <button id="btnBrainZoomIn" title="放大" class="w-7 h-7 rounded hover:bg-slate-100 text-slate-700 font-bold text-sm transition">＋</button>
+          <button id="btnBrainRecenter" title="视角居中" class="text-[11px] font-medium px-2 h-7 rounded hover:bg-slate-100 text-indigo-700 border-l border-slate-200 ml-0.5 transition">居中</button>
+        </div>
+
+        <!-- Force Vector Toggle & Color Legend (Bottom Left) -->
+        <div class="absolute bottom-3 left-3 flex flex-wrap items-center gap-2 bg-white/95 border border-slate-200 rounded-lg px-2.5 py-1.5 shadow-sm backdrop-blur z-10 max-w-[66%]">
+          <label class="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer select-none">
+            <input type="checkbox" id="chkBrainForces" checked class="rounded text-indigo-600 focus:ring-0" />
+            <span>受力分析</span>
+          </label>
+          <span class="h-3.5 w-px bg-slate-200 hidden sm:inline-block"></span>
+          <div class="hidden sm:flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-medium text-slate-600">
+            <span class="inline-flex items-center gap-1"><i class="w-2 h-2 rounded-full bg-slate-600 inline-block"></i>G</span>
+            <span class="inline-flex items-center gap-1"><i class="w-2 h-2 rounded-full bg-violet-600 inline-block"></i>N</span>
+            <span class="inline-flex items-center gap-1"><i class="w-2 h-2 rounded-full bg-orange-600 inline-block"></i>f</span>
+            <span class="inline-flex items-center gap-1"><i class="w-2 h-2 rounded-full bg-rose-600 inline-block"></i>Fe</span>
+            <span class="inline-flex items-center gap-1"><i class="w-2 h-2 rounded-full bg-blue-600 inline-block"></i>Fb</span>
+            <span class="inline-flex items-center gap-1"><i class="w-2 h-2 rounded-full bg-teal-600 inline-block"></i>Fs</span>
+            <span class="inline-flex items-center gap-1"><i class="w-2 h-2 rounded-full bg-sky-500 inline-block"></i>v</span>
+          </div>
+          <span class="h-3.5 w-px bg-slate-200"></span>
+          <label class="flex items-center gap-1 text-[11px] font-medium text-emerald-700 cursor-pointer select-none" title="高中物理默认：轨道转折处平滑过渡无弹起">
+            <input type="checkbox" id="chkBrainSmooth" checked class="rounded text-emerald-600 focus:ring-0" />
+            <span>平滑轨道</span>
+          </label>
+          <span class="h-3.5 w-px bg-slate-200"></span>
+          <label class="flex items-center gap-1 text-[11px] font-medium text-amber-700 cursor-pointer select-none" title="碰撞或速度折返瞬间自动暂停">
+            <input type="checkbox" id="chkBrainAutoPause" class="rounded text-amber-600 focus:ring-0" />
+            <span>临界暂停</span>
+          </label>
+        </div>
+
+        <div class="absolute bottom-3 right-3 flex items-center gap-1.5 z-10">
+          <button id="btnBrainClearGhost" class="hidden text-xs font-medium px-2 py-1.5 rounded-lg bg-white/95 hover:bg-slate-50 text-slate-500 border border-slate-200 shadow-sm backdrop-blur transition" title="清除上一次运行的灰色对比残影">清残影</button>
+          <button id="btnBrainReset" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-white/95 hover:bg-slate-50 text-slate-700 border border-slate-300 shadow-sm backdrop-blur transition">↺ 复位</button>
+          <button id="btnBrainPlay" class="text-xs font-bold px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shadow-md flex items-center gap-1.5 transition">
+            <span id="brainPlayIcon">▶</span>
+            <span id="brainPlayLabel">开始运行</span>
+          </button>
+        </div>
+      </main>
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <button type="button" id="btnBrainToggleChart" class="w-full px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center justify-between transition">
+            <span>📈 实时 v-t / 动能曲线（当前选中物块）</span>
+            <span id="brainChartArrow" class="text-slate-400">展开 ▾</span>
+          </button>
+          <div id="brainChartWrap" class="hidden border-t border-slate-100 p-2 bg-slate-50/40">
+            <div id="brainSysTotals" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-semibold tabular px-2 py-1.5 mb-1.5 rounded-lg bg-white border border-slate-200 text-slate-700">
+              <span class="text-sky-700">pₓ = 0.00</span>
+              <span class="text-emerald-700">Eₖ = 0.00 J</span>
+              <span class="text-amber-700">Eₚ = 0.00 J</span>
+              <span class="text-indigo-700">E总 = 0.00 J</span>
+            </div>
+            <canvas id="brainChartCanvas" class="w-full h-36 block rounded bg-white border border-slate-100"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Dynamic Inspector -->
+      <aside class="w-full lg:w-64 shrink-0 bg-white rounded-xl border border-slate-200 p-3 space-y-3 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-800">选中构件属性</span>
+          <div class="flex items-center gap-1">
+            <button id="btnBrainDup" class="hidden text-[11px] font-medium px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition">复制</button>
+            <button id="btnBrainDelete" class="hidden text-[11px] font-medium px-2 py-0.5 rounded bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-100 transition">删除</button>
+          </div>
+        </div>
+        <div id="brainInspector" class="space-y-2.5 text-xs">
+          <div class="rounded-lg bg-slate-50 border border-dashed border-slate-200 p-4 text-center text-xs text-slate-400">
+            点击画布上的任意构件<br/>查看或修改它的物理参数
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- ==================== VIEW 3: 普通模式实验台 (Wrapped) ==================== -->
+  <div id="viewLab" class="hidden flex-1 flex flex-col min-h-screen">
+
+
+  <!-- Top Toolbar -->
+  <header class="shrink-0 bg-white border-b border-slate-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2 z-20">
+    <div class="flex items-center gap-2 min-w-0">
+      <button id="btnLabBackHome" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 shrink-0 transition">← 首页</button>
+      <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 19h18"/>
+          <path d="M5 19L19 7"/>
+          <rect x="8.5" y="9.5" width="4.5" height="3.5" rx="0.5" transform="rotate(-40 10.7 11.2)" fill="currentColor" opacity="0.9"/>
+        </svg>
+      </div>
+      <div class="leading-tight truncate">
+        <div class="text-sm font-bold text-slate-900 truncate">力学轨迹沙盒 <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 align-middle ml-1">MVP</span></div>
+        <div class="text-[11px] text-slate-500 hidden sm:block" id="labCategorySubtitle">普通模式 · 力学基础</div>
+      </div>
+    </div>
+
+    <!-- Preset Templates -->
+    <div class="flex items-center gap-1 overflow-x-auto max-w-full py-0.5" id="presetBar">
+      <button data-preset="flat_push" class="preset-btn text-xs px-2.5 py-1.5 rounded-md border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:border-indigo-300 hover:text-indigo-700 text-slate-700 whitespace-nowrap transition">水平推木块</button>
+      <button data-preset="incline_critical" class="preset-btn text-xs px-2.5 py-1.5 rounded-md border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:border-indigo-300 hover:text-indigo-700 text-slate-700 whitespace-nowrap transition">斜面静止临界</button>
+      <button data-preset="incline_to_flat" class="preset-btn text-xs px-2.5 py-1.5 rounded-md border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:border-indigo-300 hover:text-indigo-700 text-slate-700 whitespace-nowrap transition">斜面滑上水平面</button>
+      <button data-preset="angled_pull" class="preset-btn text-xs px-2.5 py-1.5 rounded-md border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:border-indigo-300 hover:text-indigo-700 text-slate-700 whitespace-nowrap transition">斜拉改变摩擦力</button>
+      <button data-preset="belt_flat" class="preset-btn text-xs px-2.5 py-1.5 rounded-md border border-slate-200 bg-slate-50 hover:bg-cyan-50 hover:border-cyan-300 hover:text-cyan-700 text-slate-700 whitespace-nowrap transition">水平传送带</button>
+      <button data-preset="belt_incline" class="preset-btn text-xs px-2.5 py-1.5 rounded-md border border-slate-200 bg-slate-50 hover:bg-cyan-50 hover:border-cyan-300 hover:text-cyan-700 text-slate-700 whitespace-nowrap transition">倾斜传送带</button>
+      <button data-preset="elastic_swap" class="preset-btn text-xs px-2.5 py-1.5 rounded-md border border-slate-200 bg-slate-50 hover:bg-violet-50 hover:border-violet-300 hover:text-violet-700 text-slate-700 whitespace-nowrap transition">弹性碰撞换速</button>
+      <button data-preset="inelastic_stick" class="preset-btn text-xs px-2.5 py-1.5 rounded-md border border-slate-200 bg-slate-50 hover:bg-violet-50 hover:border-violet-300 hover:text-violet-700 text-slate-700 whitespace-nowrap transition">非弹性粘连</button>
+      <button data-preset="spring_wall" class="preset-btn text-xs px-2.5 py-1.5 rounded-md border border-slate-200 bg-slate-50 hover:bg-teal-50 hover:border-teal-300 hover:text-teal-700 text-slate-700 whitespace-nowrap transition">弹簧缓冲反弹</button>
+      <button data-preset="spring_blocks" class="preset-btn text-xs px-2.5 py-1.5 rounded-md border border-slate-200 bg-slate-50 hover:bg-teal-50 hover:border-teal-300 hover:text-teal-700 text-slate-700 whitespace-nowrap transition">双块弹簧软碰</button>
+    </div>
+
+    <!-- Action Buttons -->
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button id="btnLockRef" title="锁定当前轨迹作为淡灰色参照，方便改参数后对比" class="text-xs px-2.5 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium transition flex items-center gap-1">
+        <span class="w-2 h-2 rounded-full bg-slate-400" id="refDot"></span>
+        <span id="refBtnLabel">锁定参照</span>
+      </button>
+      <button id="btnClearRef" class="hidden text-xs px-2 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-rose-50 hover:text-rose-600 text-slate-500 transition" title="清除参照轨迹">清除</button>
+      <button id="btnShare" class="text-xs px-2.5 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium transition">分享链接</button>
+      <button id="btnTogglePanel" class="text-xs px-2.5 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium transition">隐藏面板</button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="flex-1 flex flex-col lg:flex-row min-h-0 gap-3 p-2.5 lg:p-0 lg:gap-0">
+
+    <!-- Left: Canvas + Timeline & Charts -->
+    <div class="flex-1 flex flex-col min-w-0 min-h-0 bg-white rounded-xl lg:rounded-none border border-slate-200 lg:border-0 overflow-hidden shadow-sm lg:shadow-none">
+
+      <!-- Main Physics Canvas Container -->
+      <div class="relative h-[320px] sm:h-[380px] lg:h-[calc(100vh-270px)] lg:min-h-[340px] bg-white overflow-hidden" id="simCanvasWrap">
+        <canvas id="simCanvas" class="w-full h-full block cursor-grab"></canvas>
+
+        <!-- Floating Status Badge (Top Left) -->
+        <div class="absolute top-3 left-3 flex flex-wrap items-center gap-1.5 pointer-events-none">
+          <div id="statusBadge" class="text-xs font-semibold px-2.5 py-1 rounded-full border shadow-sm bg-white/95 backdrop-blur border-slate-200 text-slate-700">
+            静止 · 静摩擦
+          </div>
+          <div id="segmentBadge" class="text-[11px] font-medium px-2 py-1 rounded-full bg-slate-100/90 text-slate-600 border border-slate-200/80">
+            斜面段 θ=30°
+          </div>
+        </div>
+
+        <!-- Floating Interaction Hint (Top Right) -->
+        <div class="hidden sm:flex absolute top-3 right-3 items-center gap-1.5 text-[11px] text-slate-500 bg-white/90 backdrop-blur px-2.5 py-1 rounded-full border border-slate-200 pointer-events-none">
+          <span>可直接拖拽：木块起点 · 斜面顶点 · 力/速度箭头</span>
+        </div>
+
+        <!-- Prominent One-Click Motion Controls (Bottom Right of Canvas) -->
+        <div class="absolute bottom-2.5 right-3 flex items-center gap-1.5 z-10">
+          <button id="btnJumpParams" class="lg:hidden text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-white/95 hover:bg-slate-50 text-indigo-700 border border-indigo-200 shadow-sm backdrop-blur transition">参数 ↓</button>
+          <button id="btnQuickRestart" title="回到起点并立即开始运动" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-white/95 hover:bg-slate-50 text-slate-700 border border-slate-300 shadow-sm backdrop-blur flex items-center gap-1 transition">
+            <span>↺</span><span>从头运行</span>
+          </button>
+          <button id="btnQuickPlay" class="text-xs font-bold px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shadow-md flex items-center gap-1.5 transition">
+            <span id="quickPlayIcon">▶</span>
+            <span id="quickPlayLabel">开始运动</span>
+          </button>
+        </div>
+
+        <!-- Legend Strip (Bottom Left of Canvas) -->
+        <div class="absolute bottom-2.5 left-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] bg-white/90 backdrop-blur px-2.5 py-1 rounded-lg border border-slate-200/80 pointer-events-none">
+          <span class="flex items-center gap-1"><i class="inline-block w-2.5 h-0.5 bg-rose-600"></i>重力 G</span>
+          <span class="flex items-center gap-1"><i class="inline-block w-2.5 h-0.5 bg-emerald-600"></i>支持力 N</span>
+          <span class="flex items-center gap-1"><i class="inline-block w-2.5 h-0.5 bg-amber-600"></i>摩擦力 f</span>
+          <span class="flex items-center gap-1"><i class="inline-block w-2.5 h-0.5 bg-indigo-600"></i>外力 F</span>
+          <span class="flex items-center gap-1"><i class="inline-block w-2.5 h-0.5 bg-sky-600"></i>速度 v</span>
+        </div>
+      </div>
+
+      <!-- Bottom Playback Timeline & Synced Chart Drawer -->
+      <div class="shrink-0 bg-slate-50 border-t border-slate-200">
+        <!-- Timeline Bar -->
+        <div class="px-3 py-3 flex flex-wrap items-center gap-2.5 border-b border-slate-200 bg-slate-50/90">
+          <div class="flex items-center gap-1">
+            <button id="btnResetTime" title="回到起点" class="w-8 h-8 rounded-md border border-slate-200 bg-white hover:bg-slate-100 flex items-center justify-center text-slate-700 transition">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg>
+            </button>
+            <button id="btnStepBack" title="后退 0.05s" class="px-2 h-8 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-xs font-medium text-slate-700 transition">-0.05s</button>
+            <button id="btnPlayPause" class="px-3 h-8 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition">
+              <svg id="iconPlay" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+              <svg id="iconPause" class="w-3.5 h-3.5 hidden" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+              <span id="playLabel">播放</span>
+            </button>
+            <button id="btnStepFwd" title="前进 0.05s" class="px-2 h-8 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-xs font-medium text-slate-700 transition">+0.05s</button>
+          </div>
+
+          <div class="flex-1 min-w-[140px] flex items-center gap-2 px-1">
+            <span class="text-xs font-semibold text-slate-700 tabular w-14 text-right" id="timeReadout">t = 0.00s</span>
+            <input type="range" id="timeScrubber" min="0" max="10" step="0.01" value="0" class="flex-1 accent-rose-500" style="accent-color:#e11d48;" />
+            <span class="text-[11px] text-slate-500 tabular w-10" id="maxTimeReadout">10.0s</span>
+          </div>
+
+          <div class="flex items-center gap-1.5">
+            <div class="flex items-center gap-1 bg-white border border-slate-200 rounded-md px-1.5 py-0.5">
+              <span class="text-[11px] text-slate-500">倍速</span>
+              <input type="number" id="speedSelect" min="0.05" max="5" step="0.05" value="1" class="w-12 text-xs font-semibold text-right text-slate-800 outline-none tabular" title="可自定义输入 0.05 ~ 5 倍速" />
+              <span class="text-[11px] text-slate-500">×</span>
+            </div>
+            <button id="btnToggleChart" class="text-xs px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-medium transition">收起图像</button>
+          </div>
+        </div>
+
+        <!-- Chart Drawer -->
+        <div id="chartDrawer" class="bg-white px-3 pt-2 pb-2.5">
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <div class="flex items-center gap-1">
+              <button data-chart="v" class="chart-tab text-xs font-semibold px-2.5 py-1 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 transition">v-t 图像</button>
+              <button data-chart="a" class="chart-tab text-xs font-medium px-2.5 py-1 rounded bg-white text-slate-600 border border-transparent hover:bg-slate-100 transition">a-t 图像</button>
+              <button data-chart="s" class="chart-tab text-xs font-medium px-2.5 py-1 rounded bg-white text-slate-600 border border-transparent hover:bg-slate-100 transition">x-t 位移</button>
+              <button data-chart="energy" class="chart-tab text-xs font-medium px-2.5 py-1 rounded bg-white text-slate-600 border border-transparent hover:bg-slate-100 transition">能量柱状图</button>
+            </div>
+            <div class="text-[11px] text-slate-500 flex items-center gap-3">
+              <span id="keyMomentSummary" class="text-[11px] font-medium text-teal-700 bg-teal-50 border border-teal-200/80 px-2 py-0.5 rounded-full hidden"></span>
+              <span class="hidden sm:inline">在图像上拖动可定位木块时刻</span>
+              <span id="refLegend" class="hidden flex items-center gap-1 text-slate-500"><i class="inline-block w-3 border-t-2 border-dashed border-slate-400"></i>参照轨迹</span>
+            </div>
+          </div>
+          <div class="relative h-32 w-full">
+            <canvas id="chartCanvas" class="w-full h-full block cursor-ew-resize" style="touch-action: pan-y;"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: Parameter & Layer Panel -->
+    <aside id="rightPanel" class="w-full lg:w-[320px] shrink-0 bg-slate-50 rounded-xl lg:rounded-none border border-slate-200 lg:border-t-0 lg:border-b-0 lg:border-r-0 lg:border-l shadow-sm lg:shadow-none">
+      <div class="p-3 space-y-3">
+
+        <!-- Live Readout Grid -->
+        <section class="bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm">
+          <div class="text-[11px] font-bold text-slate-500 uppercase tracking-wide mb-2 flex items-center justify-between">
+            <span>当前时刻读数</span>
+            <span id="liftWarning" class="hidden text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">已离面 N=0</span>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5 text-center tabular">
+            <div class="bg-slate-50 rounded-lg py-1.5 px-1">
+              <div class="text-[10px] text-slate-500">位移 s</div>
+              <div class="text-xs font-bold text-slate-900" id="roS">0.00 m</div>
+            </div>
+            <div class="bg-sky-50/70 rounded-lg py-1.5 px-1">
+              <div class="text-[10px] text-sky-700">速度 v</div>
+              <div class="text-xs font-bold text-sky-900" id="roV">0.00 m/s</div>
+            </div>
+            <div class="bg-indigo-50/70 rounded-lg py-1.5 px-1">
+              <div class="text-[10px] text-indigo-700">加速度 a</div>
+              <div class="text-xs font-bold text-indigo-900" id="roA">0.00 m/s²</div>
+            </div>
+            <div class="bg-emerald-50/70 rounded-lg py-1.5 px-1">
+              <div class="text-[10px] text-emerald-700">支持力 N</div>
+              <div class="text-xs font-bold text-emerald-900" id="roN">0.00 N</div>
+            </div>
+            <div class="bg-amber-50/80 rounded-lg py-1.5 px-1">
+              <div class="text-[10px] text-amber-700">摩擦力 f</div>
+              <div class="text-xs font-bold text-amber-900" id="roF">0.00 N</div>
+            </div>
+            <div class="bg-rose-50/70 rounded-lg py-1.5 px-1">
+              <div class="text-[10px] text-rose-700">沿轨合力</div>
+              <div class="text-xs font-bold text-rose-900" id="roFnet">0.00 N</div>
+            </div>
+          </div>
+          <div id="momentumStrip" class="hidden mt-2 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] tabular text-slate-600">
+            <span>pA: <b class="text-sky-700" id="roPA">0.0</b></span>
+            <span>pB: <b class="text-violet-700" id="roPB">0.0</b></span>
+            <span>p总: <b class="text-slate-900" id="roPTotal">0.0</b> kg·m/s</span>
+          </div>
+        </section>
+
+        <!-- Track Config -->
+        <section class="bg-white rounded-xl border border-slate-200 p-3 space-y-2.5 shadow-sm">
+          <div class="text-xs font-bold text-slate-800 flex items-center justify-between">
+            <span>轨道设置</span>
+            <select id="trackMode" class="text-[11px] font-medium border border-slate-200 rounded px-1.5 py-0.5 bg-slate-50 text-slate-700 outline-none">
+              <option value="flat">单段水平面</option>
+              <option value="incline">单段斜面</option>
+              <option value="incline_flat">斜面 + 水平面</option>
+            </select>
+          </div>
+
+          <div id="seg1Controls" class="space-y-2 pt-1">
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="text-slate-600 font-medium" id="seg1Title">斜面段参数</span>
+              <span class="text-slate-400 tabular" id="muTanHint">tanθ = 0.58</span>
+            </div>
+            <div id="angleWrap">
+              <div class="flex justify-between text-[11px] mb-1">
+                <label class="text-slate-600">倾角 θ (°)</label>
+                <input type="number" id="numAngle" min="0" max="60" step="1" class="w-14 text-right text-xs font-semibold border border-slate-200 rounded px-1 py-0.5 tabular" />
+              </div>
+              <input type="range" id="rngAngle" min="0" max="60" step="1" />
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <label class="text-slate-600">长度 L₁ (m)</label>
+                <input type="number" id="numLen1" min="4" max="20" step="0.5" class="w-14 text-right text-xs font-semibold border border-slate-200 rounded px-1 py-0.5 tabular" />
+              </div>
+              <input type="range" id="rngLen1" min="4" max="20" step="0.5" />
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <label class="text-slate-600">动摩擦因数 μ₁</label>
+                <input type="number" id="numMuK1" min="0" max="1.2" step="0.01" class="w-14 text-right text-xs font-semibold border border-slate-200 rounded px-1 py-0.5 tabular" />
+              </div>
+              <input type="range" id="rngMuK1" min="0" max="1.2" step="0.01" />
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <label class="text-cyan-700 font-medium">传送带速度 vᵦ₁ (m/s)</label>
+                <input type="number" id="numBelt1" min="-10" max="10" step="0.5" class="w-14 text-right text-xs font-semibold border border-cyan-200 rounded px-1 py-0.5 tabular text-cyan-800" />
+              </div>
+              <input type="range" id="rngBelt1" min="-10" max="10" step="0.5" />
+            </div>
+          </div>
+
+          <div id="seg2Controls" class="space-y-2 pt-2 border-t border-slate-100 hidden">
+            <div class="text-[11px] text-slate-600 font-medium">水平段参数</div>
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <label class="text-slate-600">长度 L₂ (m)</label>
+                <input type="number" id="numLen2" min="4" max="20" step="0.5" class="w-14 text-right text-xs font-semibold border border-slate-200 rounded px-1 py-0.5 tabular" />
+              </div>
+              <input type="range" id="rngLen2" min="4" max="20" step="0.5" />
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <label class="text-slate-600">动摩擦因数 μ₂</label>
+                <input type="number" id="numMuK2" min="0" max="1.2" step="0.01" class="w-14 text-right text-xs font-semibold border border-slate-200 rounded px-1 py-0.5 tabular" />
+              </div>
+              <input type="range" id="rngMuK2" min="0" max="1.2" step="0.01" />
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <label class="text-cyan-700 font-medium">传送带速度 vᵦ₂ (m/s)</label>
+                <input type="number" id="numBelt2" min="-10" max="10" step="0.5" class="w-14 text-right text-xs font-semibold border border-cyan-200 rounded px-1 py-0.5 tabular text-cyan-800" />
+              </div>
+              <input type="range" id="rngBelt2" min="-10" max="10" step="0.5" />
+            </div>
+          </div>
+
+          <div class="pt-2 border-t border-slate-100 space-y-2">
+            <label class="flex items-center justify-between text-[11px] text-slate-600 cursor-pointer">
+              <span>单独设置最大静摩擦 μₛ</span>
+              <input type="checkbox" id="chkCustomMuS" class="rounded text-indigo-600 focus:ring-indigo-500" />
+            </label>
+            <div id="muSWrap" class="hidden">
+              <div class="flex justify-between text-[11px] mb-1">
+                <label class="text-slate-600">最大静摩擦因数 μₛ</label>
+                <input type="number" id="numMuS" min="0" max="1.5" step="0.01" class="w-14 text-right text-xs font-semibold border border-slate-200 rounded px-1 py-0.5 tabular" />
+              </div>
+              <input type="range" id="rngMuS" min="0" max="1.5" step="0.01" />
+            </div>
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="text-slate-600">端面边界</span>
+              <select id="endBoundary" class="text-[11px] border border-slate-200 rounded px-1.5 py-0.5 bg-slate-50 text-slate-700 outline-none">
+                <option value="wall_stop">挡板停住</option>
+                <option value="wall_bounce">挡板弹性反弹</option>
+                <option value="open">无限延伸</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <!-- Block & Initial State -->
+        <section class="bg-white rounded-xl border border-slate-200 p-3 space-y-2.5 shadow-sm">
+          <div class="text-xs font-bold text-slate-800">木块与初状态</div>
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <label class="text-slate-600">质量 m (kg)</label>
+              <input type="number" id="numMass" min="0.5" max="20" step="0.5" class="w-14 text-right text-xs font-semibold border border-slate-200 rounded px-1 py-0.5 tabular" />
+            </div>
+            <input type="range" id="rngMass" min="0.5" max="20" step="0.5" />
+          </div>
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <label class="text-slate-600">初始位置 s₀ (m)</label>
+              <input type="number" id="numS0" min="0" max="20" step="0.1" class="w-14 text-right text-xs font-semibold border border-slate-200 rounded px-1 py-0.5 tabular" />
+            </div>
+            <input type="range" id="rngS0" min="0" max="20" step="0.1" />
+          </div>
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <label class="text-slate-600">初速度 v₀ (m/s)</label>
+              <input type="number" id="numV0" min="-15" max="15" step="0.5" class="w-14 text-right text-xs font-semibold border border-slate-200 rounded px-1 py-0.5 tabular" />
+            </div>
+            <input type="range" id="rngV0" min="-15" max="15" step="0.5" />
+          </div>
+        </section>
+
+        <!-- Two-Block Collision Module -->
+        <section class="bg-white rounded-xl border border-slate-200 p-3 space-y-2.5 shadow-sm">
+          <div class="flex items-center justify-between">
+            <label class="flex items-center gap-1.5 text-xs font-bold text-slate-800 cursor-pointer">
+              <input type="checkbox" id="chkCollision" class="rounded text-violet-600 focus:ring-violet-500" />
+              <span>双木块碰撞 (木块 B)</span>
+            </label>
+            <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-violet-50 text-violet-700">动量守恒</span>
+          </div>
+          <div id="collisionControls" class="hidden space-y-2 pt-1 border-t border-slate-100">
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <label class="text-slate-600">恢复系数 e</label>
+                <input type="number" id="numE" min="0" max="1" step="0.05" class="w-14 text-right text-xs font-semibold border border-violet-200 rounded px-1 py-0.5 tabular text-violet-800" />
+              </div>
+              <input type="range" id="rngE" min="0" max="1" step="0.05" />
+              <div class="flex gap-1 mt-1">
+                <button data-e="1" class="e-btn flex-1 text-[10px] py-0.5 rounded border border-violet-200 bg-violet-50 text-violet-700 font-medium">e=1 弹性</button>
+                <button data-e="0.5" class="e-btn flex-1 text-[10px] py-0.5 rounded border border-slate-200 bg-white text-slate-600">e=0.5 一般</button>
+                <button data-e="0" class="e-btn flex-1 text-[10px] py-0.5 rounded border border-slate-200 bg-white text-slate-600">e=0 粘连</button>
+              </div>
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <label class="text-slate-600">木块 B 质量 mB (kg)</label>
+                <input type="number" id="numMassB" min="0.5" max="20" step="0.5" class="w-14 text-right text-xs font-semibold border border-slate-200 rounded px-1 py-0.5 tabular" />
+              </div>
+              <input type="range" id="rngMassB" min="0.5" max="20" step="0.5" />
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <label class="text-slate-600">木块 B 初始位置 sB₀ (m)</label>
+                <input type="number" id="numSB0" min="1" max="20" step="0.1" class="w-14 text-right text-xs font-semibold border border-slate-200 rounded px-1 py-0.5 tabular" />
+              </div>
+              <input type="range" id="rngSB0" min="1" max="20" step="0.1" />
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <label class="text-slate-600">木块 B 初速度 vB₀ (m/s)</label>
+                <input type="number" id="numVB0" min="-15" max="15" step="0.5" class="w-14 text-right text-xs font-semibold border border-slate-200 rounded px-1 py-0.5 tabular" />
+              </div>
+              <input type="range" id="rngVB0" min="-15" max="15" step="0.5" />
+            </div>
+            <label class="flex items-center justify-between text-[11px] text-slate-600 pt-1 border-t border-slate-100 cursor-pointer">
+              <span>撞击瞬间自动慢放 (0.25×)</span>
+              <input type="checkbox" id="chkAutoSlow" checked class="rounded text-violet-600" />
+            </label>
+          </div>
+        </section>
+
+        <!-- Light Spring Module -->
+        <section class="bg-white rounded-xl border border-slate-200 p-3 space-y-2.5 shadow-sm">
+          <div class="flex items-center justify-between">
+            <label class="flex items-center gap-1.5 text-xs font-bold text-slate-800 cursor-pointer">
+              <input type="checkbox" id="chkSpring" class="rounded text-teal-600 focus:ring-teal-500" />
+              <span>轻弹簧缓冲</span>
+            </label>
+            <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-teal-50 text-teal-700">弹性势能</span>
+          </div>
+          <div id="springControls" class="hidden space-y-2 pt-1 border-t border-slate-100">
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="text-slate-600">挂载位置</span>
+              <select id="springMode" class="text-[11px] border border-slate-200 rounded px-1.5 py-0.5 bg-slate-50 text-slate-700 outline-none">
+                <option value="end_wall">右端挡板弹簧</option>
+                <option value="between_blocks">木块 A–B 间弹簧</option>
+              </select>
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <label class="text-slate-600">劲度系数 k (N/m)</label>
+                <input type="number" id="numSpringK" min="5" max="200" step="5" class="w-14 text-right text-xs font-semibold border border-teal-200 rounded px-1 py-0.5 tabular text-teal-800" />
+              </div>
+              <input type="range" id="rngSpringK" min="5" max="200" step="5" />
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <label class="text-slate-600">原长 L₀ (m)</label>
+                <input type="number" id="numSpringL0" min="1" max="5" step="0.5" class="w-14 text-right text-xs font-semibold border border-slate-200 rounded px-1 py-0.5 tabular" />
+              </div>
+              <input type="range" id="rngSpringL0" min="1" max="5" step="0.5" />
+            </div>
+            <div class="text-[11px] text-slate-500 flex justify-between pt-1 border-t border-slate-100 tabular">
+              <span>压缩量 Δx: <b class="text-teal-700" id="roDx">0.00 m</b></span>
+              <span>弹力 Fk: <b class="text-teal-700" id="roFk">0.00 N</b></span>
+            </div>
+          </div>
+        </section>
+
+        <!-- External Force & Gravity -->
+        <section class="bg-white rounded-xl border border-slate-200 p-3 space-y-2.5 shadow-sm">
+          <div class="text-xs font-bold text-slate-800 flex items-center justify-between">
+            <span>恒定外力与环境</span>
+            <select id="forceRef" class="text-[11px] border border-slate-200 rounded px-1.5 py-0.5 bg-slate-50 text-slate-700 outline-none">
+              <option value="track">角α相对轨道</option>
+              <option value="world">角α相对水平面</option>
+            </select>
+          </div>
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <label class="text-slate-600">外力大小 F (N)</label>
+              <input type="number" id="numForce" min="0" max="120" step="1" class="w-14 text-right text-xs font-semibold border border-slate-200 rounded px-1 py-0.5 tabular" />
+            </div>
+            <input type="range" id="rngForce" min="0" max="120" step="1" />
+          </div>
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <label class="text-slate-600">施力方向角 α (°)</label>
+              <input type="number" id="numForceAngle" min="-90" max="180" step="1" class="w-14 text-right text-xs font-semibold border border-slate-200 rounded px-1 py-0.5 tabular" />
+            </div>
+            <input type="range" id="rngForceAngle" min="-90" max="180" step="1" />
+          </div>
+          <div class="flex items-center justify-between text-[11px] pt-1 border-t border-slate-100">
+            <span class="text-slate-600">重力加速度 g</span>
+            <div class="flex items-center gap-1">
+              <button data-g="10" class="g-btn text-[11px] px-2 py-0.5 rounded border border-indigo-200 bg-indigo-50 text-indigo-700 font-semibold">10</button>
+              <button data-g="9.8" class="g-btn text-[11px] px-2 py-0.5 rounded border border-slate-200 bg-white text-slate-600">9.8</button>
+            </div>
+          </div>
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <label class="text-slate-600">实验总时长 (s)</label>
+              <input type="number" id="numMaxTime" min="2" max="20" step="1" class="w-14 text-right text-xs font-semibold border border-slate-200 rounded px-1 py-0.5 tabular" />
+            </div>
+            <input type="range" id="rngMaxTime" min="2" max="20" step="1" />
+          </div>
+        </section>
+
+        <!-- Layer Toggles -->
+        <section class="bg-white rounded-xl border border-slate-200 p-3 space-y-2 shadow-sm">
+          <div class="text-xs font-bold text-slate-800">解题级图层</div>
+          <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+            <label class="flex items-center gap-1.5 cursor-pointer text-slate-700">
+              <input type="checkbox" id="chkShowForces" checked class="rounded text-indigo-600" />
+              <span>受力矢量箭头</span>
+            </label>
+            <label class="flex items-center gap-1.5 cursor-pointer text-slate-700">
+              <input type="checkbox" id="chkShowDecomp" checked class="rounded text-indigo-600" />
+              <span>重力正交分解</span>
+            </label>
+            <label class="flex items-center gap-1.5 cursor-pointer text-slate-700">
+              <input type="checkbox" id="chkShowVel" checked class="rounded text-indigo-600" />
+              <span>速度矢量 v</span>
+            </label>
+            <label class="flex items-center gap-1.5 cursor-pointer text-slate-700">
+              <input type="checkbox" id="chkShowLabel" checked class="rounded text-indigo-600" />
+              <span>摩擦状态标签</span>
+            </label>
+          </div>
+          <div class="pt-1.5 border-t border-slate-100 flex items-center justify-between text-[11px]">
+            <label class="flex items-center gap-1.5 cursor-pointer text-slate-700">
+              <input type="checkbox" id="chkShowStrobe" checked class="rounded text-indigo-600" />
+              <span>频闪残影</span>
+            </label>
+            <select id="strobeInterval" class="text-[11px] border border-slate-200 rounded px-1.5 py-0.5 bg-slate-50 text-slate-700 outline-none">
+              <option value="0.2">每 0.2s</option>
+              <option value="0.3" selected>每 0.3s</option>
+              <option value="0.5">每 0.5s</option>
+              <option value="1.0">每 1.0s</option>
+            </select>
+          </div>
+        </section>
+
+      </div>
+    </aside>
+  </div>
+
+  </div>
+
+
+  <!-- ==================== VIEW 4: 拓展专题实验台 (天体 / 电磁 / 光学与波) ==================== -->
+  <div id="viewExtraLab" class="hidden flex-1 flex flex-col min-h-screen bg-slate-100">
+    <header class="shrink-0 bg-white border-b border-slate-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2 z-20">
+      <div class="flex items-center gap-2 min-w-0">
+        <button id="btnExtraBackHome" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 shrink-0 transition">← 首页</button>
+        <div class="w-8 h-8 rounded-lg text-white flex items-center justify-center shrink-0 shadow-sm text-base" id="extraHeaderIcon">🪐</div>
+        <div class="leading-tight truncate">
+          <div class="text-sm font-bold text-slate-900 truncate" id="extraHeaderTitle">椭圆轨道（开普勒）</div>
+          <div class="text-[11px] text-slate-500 hidden sm:block" id="extraHeaderSub">普通模式 · 天体运动</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-1 overflow-x-auto max-w-full py-0.5" id="extraModelTabs"></div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <div class="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-md px-2 py-1">
+          <span class="text-[11px] text-slate-500">倍速</span>
+          <input type="number" id="extraSpeedInput" min="0.05" max="5" step="0.05" value="0.5" class="w-12 text-xs font-semibold text-right bg-transparent text-slate-800 outline-none tabular" title="可自定义输入 0.05 ~ 5 倍速" />
+          <span class="text-[11px] text-slate-500">×</span>
+        </div>
+        <button id="btnExtraResetParams" class="text-xs px-2.5 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium transition">重置参数</button>
+      </div>
+    </header>
+
+    <div class="flex-1 flex flex-col lg:flex-row min-h-0 gap-3 p-2.5 lg:p-0 lg:gap-0">
+      <!-- Canvas Card -->
+      <div class="flex-1 flex flex-col min-w-0 bg-white rounded-xl lg:rounded-none border border-slate-200 lg:border-0 overflow-hidden shadow-sm lg:shadow-none">
+        <div class="relative h-[380px] sm:h-[440px] lg:h-[calc(100vh-58px)] lg:min-h-[460px] bg-white overflow-hidden" id="extraCanvasWrap">
+          <canvas id="extraCanvas" class="w-full h-full block" style="touch-action: pan-y;"></canvas>
+          <div class="absolute top-3 left-3 flex flex-wrap items-center gap-1.5 pointer-events-none">
+            <div id="extraStatusBadge" class="text-xs font-semibold px-2.5 py-1 rounded-full border shadow-sm bg-white/95 backdrop-blur border-slate-200 text-slate-700">就绪</div>
+          </div>
+          <div id="extraDynCircleBar" class="hidden absolute top-3 right-3 flex items-center gap-0.5 bg-white/95 border border-slate-200 rounded-lg p-0.5 shadow-sm backdrop-blur z-10 text-[11px] font-semibold">
+            <button type="button" data-dyn="0" class="px-2 py-1 rounded-md transition bg-rose-600 text-white">单圆</button>
+            <button type="button" data-dyn="1" class="px-2 py-1 rounded-md transition text-slate-600 hover:bg-slate-100">放缩圆</button>
+            <button type="button" data-dyn="2" class="px-2 py-1 rounded-md transition text-slate-600 hover:bg-slate-100">旋转圆</button>
+          </div>
+          <div id="extraVecBar" class="absolute bottom-3 left-3 flex flex-wrap items-center gap-2 bg-white/95 border border-slate-200 rounded-lg px-2.5 py-1.5 shadow-sm backdrop-blur z-10">
+            <label class="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer select-none">
+              <input type="checkbox" id="chkExtraVectors" checked class="rounded text-indigo-600 focus:ring-0" />
+              <span>受力矢量</span>
+            </label>
+            <span class="h-3.5 w-px bg-slate-200 hidden sm:inline-block"></span>
+            <div class="hidden sm:flex items-center gap-2 text-[10px] font-medium text-slate-600">
+              <span class="inline-flex items-center gap-1"><i class="w-2 h-2 rounded-full bg-amber-600 inline-block"></i>F引</span>
+              <span class="inline-flex items-center gap-1"><i class="w-2 h-2 rounded-full bg-rose-600 inline-block"></i>F电</span>
+              <span class="inline-flex items-center gap-1"><i class="w-2 h-2 rounded-full bg-blue-600 inline-block"></i>F洛/F安</span>
+              <span class="inline-flex items-center gap-1"><i class="w-2 h-2 rounded-full bg-orange-600 inline-block"></i>f</span>
+              <span class="inline-flex items-center gap-1"><i class="w-2 h-2 rounded-full bg-sky-500 inline-block"></i>v</span>
+            </div>
+            <span class="h-3.5 w-px bg-slate-200"></span>
+            <label class="flex items-center gap-1 text-[11px] font-medium text-amber-700 cursor-pointer select-none" title="在出界、共速、进出磁场等临界瞬间自动暂停">
+              <input type="checkbox" id="chkExtraAutoPause" class="rounded text-amber-600 focus:ring-0" />
+              <span>临界暂停</span>
+            </label>
+          </div>
+          <div class="absolute bottom-3 right-3 flex items-center gap-1.5 z-10">
+            <button id="btnExtraJumpParams" class="lg:hidden text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-white/95 hover:bg-slate-50 text-indigo-700 border border-indigo-200 shadow-sm backdrop-blur transition">参数 ↓</button>
+            <button id="btnExtraRestart" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-white/95 hover:bg-slate-50 text-slate-700 border border-slate-300 shadow-sm backdrop-blur transition">↺ 重新开始</button>
+            <button id="btnExtraPlay" class="text-xs font-bold px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shadow-md flex items-center gap-1.5 transition">
+              <span id="extraPlayIcon">⏸</span>
+              <span id="extraPlayLabel">暂停</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Panel -->
+      <aside id="extraRightPanel" class="w-full lg:w-[320px] shrink-0 bg-slate-50 rounded-xl lg:rounded-none border border-slate-200 lg:border-t-0 lg:border-b-0 lg:border-r-0 lg:border-l shadow-sm lg:shadow-none">
+        <div class="p-3 space-y-3">
+          <section class="bg-white rounded-xl border border-slate-200 p-2.5 shadow-sm">
+            <div class="text-[11px] font-bold text-slate-500 uppercase tracking-wide mb-2">实时关键读数</div>
+            <div class="grid grid-cols-2 gap-1.5 text-center tabular" id="extraReadouts"></div>
+          </section>
+
+          <section class="bg-white rounded-xl border border-slate-200 p-3 space-y-2.5 shadow-sm">
+            <div class="text-xs font-bold text-slate-800">实验参数调节</div>
+            <div class="space-y-2.5" id="extraControls"></div>
+          </section>
+
+          <section class="bg-indigo-50/60 rounded-xl border border-indigo-200/80 p-3 space-y-1.5">
+            <div class="text-xs font-bold text-indigo-900">高考核心公式与结论</div>
+            <div class="text-xs text-indigo-950/90 leading-relaxed" id="extraFormulaNote"></div>
+          </section>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-900/90 text-white text-xs font-medium px-3.5 py-2 rounded-full shadow-lg pointer-events-none opacity-0 transition-opacity duration-200 z-50">
+    已提示
+  </div>
+
+  <script src="./src/app.js"></script>
+</body>
+</html>
