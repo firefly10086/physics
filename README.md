@@ -21,7 +21,7 @@
 ## 目录结构
 
 ```text
-Gemini/
+physics/
 ├── index.html          # 页面入口（已拆分样式与脚本）
 ├── src/
 │   ├── styles.css      # 样式与首页动效
@@ -33,7 +33,7 @@ Gemini/
 ## 上传到 GitHub & 开启在线演示
 
 ```bash
-cd Gemini
+cd physics
 git init
 git add .
 git commit -m "Initial commit: Physics Trajectory Sandbox"
