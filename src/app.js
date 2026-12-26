@@ -768,15 +768,17 @@
         ctx.fill();
 
         if (label) {
-          ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-          const pad = len < 22 ? 22 : 12;
+          const fs = window.__largeCanvasFont ? 14 : 11;
+          ctx.font = (window.__largeCanvasFont ? '700 ' : '600 ') + fs + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+          const pad = len < 22 ? (fs >= 14 ? 26 : 22) : (fs >= 14 ? 16 : 12);
           const lx = x2 + Math.cos(angle) * pad;
           const ly = y2 + Math.sin(angle) * pad;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           const metrics = ctx.measureText(label);
-          ctx.fillStyle = 'rgba(255,255,255,0.88)';
-          ctx.fillRect(lx - metrics.width / 2 - 3, ly - 7, metrics.width + 6, 14);
+          const halfH = Math.round(fs * 0.65);
+          ctx.fillStyle = 'rgba(255,255,255,0.92)';
+          ctx.fillRect(lx - metrics.width / 2 - 4, ly - halfH, metrics.width + 8, halfH * 2);
           ctx.fillStyle = color;
           ctx.fillText(label, lx, ly);
         }
@@ -4156,8 +4158,78 @@
         history: {},
         lastEvT: -1,
         prevTrails: {},  // bodyId -> [{ x, y }] ghost comparison from previous run
-        ripples: []      // { x, y, r, maxR, alpha, color }
+        ripples: [],     // { x, y, r, maxR, alpha, color }
+        undoStack: [],
+        redoStack: [],
+        largeFont: false
       };
+      window.__largeCanvasFont = false;
+      function bf(px, weight = 'bold') {
+        const s = brainState.largeFont ? Math.round(px * 1.32) : px;
+        return `${weight} ${s}px sans-serif`;
+      }
+      function updateBrainUndoUI() {
+        const u = el('btnBrainUndo'), r = el('btnBrainRedo');
+        if (u) u.disabled = brainState.undoStack.length === 0;
+        if (r) r.disabled = brainState.redoStack.length === 0;
+      }
+      function captureBrainEditorState() {
+        return JSON.stringify({
+          g: brainState.g,
+          selectedId: brainState.selectedId,
+          entities: brainState.entities.map(ent => ent.kind === 'body' ? { ...ent, trail: [] } : ent)
+        });
+      }
+      function pushBrainUndo() {
+        const snap = captureBrainEditorState();
+        if (brainState.undoStack[brainState.undoStack.length - 1] === snap) return;
+        brainState.undoStack.push(snap);
+        if (brainState.undoStack.length > 40) brainState.undoStack.shift();
+        brainState.redoStack = [];
+        updateBrainUndoUI();
+      }
+      function restoreBrainEditorState(jsonStr) {
+        const data = JSON.parse(jsonStr);
+        brainState.playing = false;
+        brainState.t = 0;
+        brainState.g = typeof data.g === 'number' ? data.g : 10;
+        brainState.entities = Array.isArray(data.entities) ? data.entities : [];
+        brainState.selectedId = data.selectedId ?? null;
+        brainState.events = [];
+        brainState.history = {};
+        brainState.ripples = [];
+        brainNextId = Math.max(brainNextId, 1, ...brainState.entities.map(e => (e.id || 0) + 1));
+        brainState.snapshot = JSON.stringify(brainState.entities);
+        if (el('btnBrainToggleG')) el('btnBrainToggleG').textContent = brainState.g > 0 ? 'g=10' : '无重力';
+        updateBrainPlayUI(); renderBrainInspector(); updateBrainLint(); renderBrain(); renderBrainChart(); updateBrainUndoUI();
+      }
+      function brainUndo() {
+        if (brainState.undoStack.length === 0) return;
+        brainState.redoStack.push(captureBrainEditorState());
+        restoreBrainEditorState(brainState.undoStack.pop());
+        showToast('已撤销上一步');
+      }
+      function brainRedo() {
+        if (brainState.redoStack.length === 0) return;
+        brainState.undoStack.push(captureBrainEditorState());
+        restoreBrainEditorState(brainState.redoStack.pop());
+        showToast('已重做');
+      }
+      function stepBrainOneFrame() {
+        if (brainState.playing) {
+          brainState.playing = false;
+          updateBrainPlayUI();
+        } else if (brainState.t < 0.01) {
+          saveBrainSnapshot();
+        }
+        stepBrainPhysics(0.04);
+        brainState.ripples.forEach(rp => { rp.r += 0.04 * 2.4; rp.alpha -= 0.04 * 1.9; });
+        brainState.ripples = brainState.ripples.filter(rp => rp.alpha > 0.04);
+        updateBrainPlayUI();
+        if (brainState.selectedId) renderBrainInspector();
+        renderBrain();
+        renderBrainChart();
+      }
 
       const B_PX_PER_M = 46;
       const SNAP_RADIUS = 0.68; // meters
@@ -4188,6 +4260,25 @@
           if (b) return { x: b.x, y: b.y, body: b };
         }
         return { x: end.x, y: end.y, body: null };
+      }
+
+      function bodyShape(b) {
+        return b && b.shape === 'block' ? 'block' : 'ball';
+      }
+
+      function bodyHalfSize(b) {
+        if (bodyShape(b) === 'block') {
+          return { hw: Math.max(0.15, (b.w || 1.6) / 2), hh: Math.max(0.09, (b.h || 0.42) / 2) };
+        }
+        const r = Math.max(0.14, b.r || 0.34);
+        return { hw: r, hh: r };
+      }
+
+      function normalizeRope(rp) {
+        if (!rp.a) rp.a = { type: 'free', x: 5, y: 2, bodyId: null };
+        if (!rp.b) rp.b = { type: 'free', x: 5, y: 4.5, bodyId: null };
+        if (!(rp.L > 0.05)) rp.L = 2.4;
+        return rp;
       }
 
       function loadBrainDemo() {
@@ -4257,6 +4348,26 @@
             { id: b1, kind: 'body', name: '带电粒子 q', x: 2.3, y: 4.0, vx: 4.5, vy: 0, mass: 1, massless: false, q: 1.2, r: 0.3, e: 0.9, color: '#e11d48', trail: [], statusText: '静止' }
           ];
           brainState.selectedId = b1;
+        } else if (tpl === 'plank_block') {
+          brainState.g = 10;
+          const plank = brainNextId++, blk = brainNextId++;
+          brainState.entities = [
+            { id: brainNextId++, kind: 'surface', name: '光滑地面', x1: 0.8, y1: 5.8, x2: 13.0, y2: 5.8, mu: 0.0, beltSpeed: 0 },
+            { id: plank, kind: 'body', shape: 'block', name: '木板 B', x: 5.0, y: 5.57, vx: 0, vy: 0, mass: 3, massless: false, q: 0, w: 4.2, h: 0.46, mu: 0.3, e: 0.2, color: '#d97706', trail: [], statusText: '静止' },
+            { id: blk, kind: 'body', shape: 'block', name: '滑块 A', x: 3.6, y: 5.10, vx: 5.0, vy: 0, mass: 1.5, massless: false, q: 0, w: 0.72, h: 0.48, mu: 0.3, e: 0.2, color: '#3b82f6', trail: [], statusText: '静止' }
+          ];
+          brainState.selectedId = plank;
+        } else if (tpl === 'pendulum') {
+          brainState.g = 10;
+          const bob = brainNextId++;
+          const ax = 6.6, ay = 1.6, L = 3.6;
+          const rad = 42 * Math.PI / 180;
+          const bx = ax + Math.sin(rad) * L, by = ay + Math.cos(rad) * L;
+          brainState.entities = [
+            { id: bob, kind: 'body', shape: 'ball', name: '摆球 A', x: bx, y: by, vx: 0, vy: 0, mass: 2, massless: false, q: 0, r: 0.36, e: 0.9, color: '#3b82f6', trail: [], statusText: '静止' },
+            { id: brainNextId++, kind: 'rope', name: '轻绳', L, a: { type: 'free', bodyId: null, x: ax, y: ay }, b: { type: 'body', bodyId: bob, x: bx, y: by }, lastTension: 0 }
+          ];
+          brainState.selectedId = bob;
         }
         el('btnBrainToggleG').textContent = brainState.g > 0 ? 'g=10' : '无重力';
         brainState.snapshot = JSON.stringify(brainState.entities);
@@ -4332,10 +4443,11 @@
         const surfaces = brainState.entities.filter(e => e.kind === 'surface');
         const fields = brainState.entities.filter(e => e.kind === 'field');
         const springs = brainState.entities.filter(e => e.kind === 'spring').map(normalizeSpring);
+        const ropes = brainState.entities.filter(e => e.kind === 'rope').map(normalizeRope);
         const issues = [];
 
         if (bodies.length === 0) {
-          issues.push({ level: 'warn', text: '画布上还没有物体（点击左侧“木块/带电小球”添加）' });
+          issues.push({ level: 'warn', text: '画布上还没有物体（点击左侧“带电小球”或“木板/滑块”添加）' });
         }
         bodies.forEach(b => {
           if (b.massless) {
@@ -4351,6 +4463,11 @@
         springs.forEach(sp => {
           if (sp.a.type === 'free' && sp.b.type === 'free') {
             issues.push({ level: 'warn', text: `${sp.name} 两端都未吸附到物体上（拖动端点靠近物体可自动吸附）` });
+          }
+        });
+        ropes.forEach(rp => {
+          if (rp.a.type === 'free' && rp.b.type === 'free') {
+            issues.push({ level: 'warn', text: `${rp.name} 两端都未连接到物体上（拖动端点靠近物体可自动吸附）` });
           }
         });
         if (bodies.length > 0 && surfaces.length === 0 && fields.length === 0 && brainState.g > 0) {
@@ -4390,6 +4507,34 @@
         }
       }
 
+      function evalBrainForce(b, t) {
+        const expr = (b.Fexpr || '').trim();
+        if (!expr) return b.Fext || 0;
+        try {
+          const cleaned = expr.replace(/\^/g, '**').replace(/π/g, 'Math.PI');
+          // Allow only safe math characters & identifiers
+          if (/[^0-9a-zA-Z_+\-*/().?:<>=!\s,]/.test(cleaned)) return b.Fext || 0;
+          const fn = new Function('t', 'sin', 'cos', 'tan', 'abs', 'sqrt', 'exp', 'max', 'min', 'pow', 'pi', `return (${cleaned});`);
+          const v = fn(t, Math.sin, Math.cos, Math.tan, Math.abs, Math.sqrt, Math.exp, Math.max, Math.min, Math.pow, Math.PI);
+          return (typeof v === 'number' && Number.isFinite(v)) ? v : (b.Fext || 0);
+        } catch (err) {
+          return b.Fext || 0;
+        }
+      }
+
+      function arcSpanDeg(a1, a2) {
+        const d = (((a2 - a1) % 360) + 360) % 360;
+        return d === 0 ? 360 : d;
+      }
+
+      function isAngleInArc(deg, a1, a2) {
+        const span = arcSpanDeg(a1, a2);
+        if (span >= 359) return true;
+        const n1 = ((a1 % 360) + 360) % 360;
+        const n2 = ((a2 % 360) + 360) % 360;
+        return n1 <= n2 ? (deg >= n1 - 5 && deg <= n2 + 5) : (deg >= n1 - 5 || deg <= n2 + 5);
+      }
+
       function formatBrainForceSummary(b) {
         const fl = b.lastForces || [];
         if (fl.length === 0) return '受力：无显著外力';
@@ -4402,6 +4547,7 @@
         const surfaces = brainState.entities.filter(e => e.kind === 'surface');
         const fields = brainState.entities.filter(e => e.kind === 'field');
         const springs = brainState.entities.filter(e => e.kind === 'spring').map(normalizeSpring);
+        const ropes = brainState.entities.filter(e => e.kind === 'rope').map(normalizeRope);
 
         const extMap = new Map();
         const springMap = new Map();
@@ -4449,11 +4595,12 @@
             rec.fx += fbx; rec.fy += fby;
             rec.list.push({ name: 'Fb', fx: fbx, fy: fby, color: '#2563eb' });
           }
-          if ((b.Fext || 0) > 0.01) {
+          const fNowSnap = evalBrainForce(b, brainState.t);
+          if (Math.abs(fNowSnap) > 0.01) {
             const fr = ((b.Fdeg || 0) * Math.PI) / 180;
-            const fex2 = b.Fext * Math.cos(fr), fey2 = -b.Fext * Math.sin(fr);
+            const fex2 = fNowSnap * Math.cos(fr), fey2 = -fNowSnap * Math.sin(fr);
             rec.fx += fex2; rec.fy += fey2;
-            rec.list.push({ name: 'F外', fx: fex2, fy: fey2, color: '#db2777' });
+            rec.list.push({ name: b.Fexpr ? 'F(t)' : 'F外', fx: fex2, fy: fey2, color: '#db2777' });
           }
         }
 
@@ -4485,6 +4632,7 @@
 
           let nxSum = 0, nySum = 0, fxFricSum = 0, fyFricSum = 0;
           let onSurface = false, onBelt = false;
+          const hsB = bodyHalfSize(b);
           for (const sf of surfaces) {
             const sdx = sf.x2 - sf.x1, sdy = sf.y2 - sf.y1;
             const len2 = sdx * sdx + sdy * sdy;
@@ -4493,10 +4641,11 @@
             const cx = sf.x1 + u * sdx, cy = sf.y1 + u * sdy;
             const nxRaw = b.x - cx, nyRaw = b.y - cy;
             const dist = Math.hypot(nxRaw, nyRaw);
-            if (dist <= b.r + 0.08 && dist > 1e-6) {
+            const nx = dist > 1e-6 ? nxRaw / dist : 0, ny = dist > 1e-6 ? nyRaw / dist : -1;
+            const effR = bodyShape(b) === 'block' ? (Math.abs(nx) * hsB.hw + Math.abs(ny) * hsB.hh) : hsB.hh;
+            if (dist <= effR + 0.08 && dist > 1e-6) {
               onSurface = true;
               if (Math.abs(sf.beltSpeed || 0) > 0.01) onBelt = true;
-              const nx = nxRaw / dist, ny = nyRaw / dist;
               const press = -(rec.fx * nx + rec.fy * ny);
               if (press > 0.01) {
                 nxSum += press * nx;
@@ -4527,6 +4676,21 @@
             rec.list.push({ name: 'f', fx: fxFricSum, fy: fyFricSum, color: '#ea580c' });
           }
 
+          // Static rope tension preview while paused/editing
+          for (const rp of ropes) {
+            const pa = getSpringEndPos(rp.a), pb = getSpringEndPos(rp.b);
+            const dx = pb.x - pa.x, dy = pb.y - pa.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist < rp.L - 0.03 || dist < 1e-4) continue;
+            const ux = dx / dist, uy = dy / dist;
+            if (pa.body && pa.body.id === b.id) {
+              const tOut = -(rec.fx * ux + rec.fy * uy);
+              if (tOut > 0.05) rec.list.push({ name: 'T', fx: tOut * ux, fy: tOut * uy, color: '#b45309' });
+            } else if (pb.body && pb.body.id === b.id) {
+              const tOut = (rec.fx * ux + rec.fy * uy);
+              if (tOut > 0.05) rec.list.push({ name: 'T', fx: -tOut * ux, fy: -tOut * uy, color: '#b45309' });
+            }
+          }
           b.lastForces = rec.list;
           if (!brainState.playing && brainState.t < 0.01) {
             const tags = [];
@@ -4535,6 +4699,7 @@
             if (rec.list.some(x => x.name === 'Fe')) tags.push('电场受力');
             if (rec.list.some(x => x.name === 'Fb')) tags.push('磁场偏转');
             if (rec.list.some(x => x.name === 'Fs')) tags.push('弹簧牵引');
+            if (rec.list.some(x => x.name === 'T')) tags.push('轻绳牵拉');
             if (rec.list.some(x => x.name === 'Fg')) tags.push('引力作用');
             if (tags.length === 0) tags.push('静止');
             b.statusText = tags.join(' + ');
@@ -4550,8 +4715,17 @@
         const surfaces = brainState.entities.filter(e => e.kind === 'surface');
         const fields = brainState.entities.filter(e => e.kind === 'field');
         const springs = brainState.entities.filter(e => e.kind === 'spring').map(normalizeSpring);
+        const ropes = brainState.entities.filter(e => e.kind === 'rope').map(normalizeRope);
+        const ropeTAcc = new Map();
+        for (const rp of ropes) ropeTAcc.set(rp.id, 0);
+        const plankNMap = new Map();
+        const plankFMap = new Map();
 
         for (let st = 0; st < subSteps; st++) {
+          for (const b of bodies) {
+            plankNMap.set(b.id, { fx: 0, fy: 0 });
+            plankFMap.set(b.id, { fx: 0, fy: 0 });
+          }
           const forces = new Map();
           const flags = new Map();
           const listMap = new Map();
@@ -4584,14 +4758,15 @@
               }
             }
             let fExtX = 0, fExtY = 0;
-            if ((b.Fext || 0) > 0.01) {
+            const fNowStep = evalBrainForce(b, brainState.t + st * dt);
+            if (Math.abs(fNowStep) > 0.01) {
               const fr = ((b.Fdeg || 0) * Math.PI) / 180;
-              fExtX = b.Fext * Math.cos(fr);
-              fExtY = -b.Fext * Math.sin(fr);
+              fExtX = fNowStep * Math.cos(fr);
+              fExtY = -fNowStep * Math.sin(fr);
             }
             fx += fgx + fex + fbx + fExtX;
             fy += fgy + fey + fby + fExtY;
-            if (Math.hypot(fExtX, fExtY) > 0.05) list.push({ name: 'F外', fx: fExtX, fy: fExtY, color: '#db2777' });
+            if (Math.hypot(fExtX, fExtY) > 0.05) list.push({ name: b.Fexpr ? 'F(t)' : 'F外', fx: fExtX, fy: fExtY, color: '#db2777' });
             if (Math.hypot(fgx, fgy) > 0.05) list.push({ name: 'Fg', fx: fgx, fy: fgy, color: '#d97706' });
             if (Math.hypot(fex, fey) > 0.05) list.push({ name: 'Fe', fx: fex, fy: fey, color: '#e11d48' });
             if (Math.hypot(fbx, fby) > 0.05) list.push({ name: 'Fb', fx: fbx, fy: fby, color: '#2563eb' });
@@ -4638,6 +4813,7 @@
             b.y += b.vy * dt;
 
             let nxSum = 0, nySum = 0, fxFricSum = 0, fyFricSum = 0;
+            const hsB = bodyHalfSize(b);
             for (const sf of surfaces) {
               const sdx = sf.x2 - sf.x1, sdy = sf.y2 - sf.y1;
               const len2 = sdx * sdx + sdy * sdy;
@@ -4646,12 +4822,13 @@
               const cx = sf.x1 + u * sdx, cy = sf.y1 + u * sdy;
               const nxRaw = b.x - cx, nyRaw = b.y - cy;
               const dist = Math.hypot(nxRaw, nyRaw);
-              if (dist < b.r && dist > 1e-6) {
+              const nx = dist > 1e-6 ? nxRaw / dist : 0, ny = dist > 1e-6 ? nyRaw / dist : -1;
+              const effR = bodyShape(b) === 'block' ? (Math.abs(nx) * hsB.hw + Math.abs(ny) * hsB.hh) : hsB.hh;
+              if (dist < effR && dist > 1e-6) {
                 fl.onSurface = true;
                 if (Math.abs(sf.beltSpeed || 0) > 0.01) fl.onBelt = true;
-                const nx = nxRaw / dist, ny = nyRaw / dist;
-                b.x += nx * (b.r - dist);
-                b.y += ny * (b.r - dist);
+                b.x += nx * (effR - dist);
+                b.y += ny * (effR - dist);
                 const vn = b.vx * nx + b.vy * ny;
                 const press = Math.max(0, -(rec.fx * nx + rec.fy * ny));
                 nxSum += press * nx;
@@ -4690,7 +4867,7 @@
                 const mu = sf.mu || 0;
                 if (mu > 1e-4 && press > 0.01) {
                   const fMaxDv = mu * press * dt / rec.mEff;
-                  if (vn < 0 || dist <= b.r + 0.01) {
+                  if (vn < 0 || dist <= effR + 0.01) {
                     const dv = Math.abs(vRel) <= fMaxDv + 1e-4 ? -vRel : -Math.sign(vRel) * fMaxDv;
                     b.vx += dv * tx;
                     b.vy += dv * ty;
@@ -4704,39 +4881,110 @@
               }
             }
 
-            // Circular Arc Track (concave inner wall: 1/4 arc or vertical semicircle loop!)
+            // Circular Arc Track: inner (单内壁) / outer (单外壁/拱桥) / tube (双壁细圆管)
             for (const arc of brainState.entities.filter(e => e.kind === 'arc')) {
+              const mode = arc.mode || 'inner';
               const dx = b.x - arc.cx, dy = b.y - arc.cy;
               const d = Math.hypot(dx, dy);
               if (d < 1e-4) continue;
               let deg = (Math.atan2(-dy, dx) * 180) / Math.PI;
               if (deg < 0) deg += 360;
-              const a1 = ((arc.a1 % 360) + 360) % 360;
-              const a2 = ((arc.a2 % 360) + 360) % 360;
-              const inArc = a1 <= a2 ? (deg >= a1 - 6 && deg <= a2 + 6) : (deg >= a1 - 6 || deg <= a2 + 6);
-              const maxR = arc.R - b.r;
-              if (inArc && d >= maxR && d <= arc.R + 0.55) {
-                fl.onSurface = true;
-                const nx = -dx / d, ny = -dy / d;
-                b.x = arc.cx + (dx / d) * maxR;
-                b.y = arc.cy + (dy / d) * maxR;
-                const vn = b.vx * nx + b.vy * ny;
-                const press = Math.max(0, -(rec.fx * nx + rec.fy * ny) + (rec.mEff * (b.vx * b.vx + b.vy * b.vy)) / Math.max(0.2, arc.R));
-                nxSum += press * nx;
-                nySum += press * ny;
-                if (vn < 0) {
-                  b.vx -= vn * nx;
-                  b.vy -= vn * ny;
+              if (!isAngleInArc(deg, arc.a1, arc.a2)) continue;
+              const br = bodyHalfSize(b).hh;
+              const ux = dx / d, uy = dy / d; // radially outward
+
+              if (mode === 'tube') {
+                // Double-wall circular tube centered at arc.R with total width tubeW (>= 2*br)
+                const tubeW = Math.max(2 * br, arc.tubeW || (2 * br + 0.06));
+                const halfW = tubeW / 2;
+                const tight = (tubeW - 2 * br) <= 0.04;
+                const rOutLimit = arc.R + halfW - br;
+                const rInLimit = Math.max(0.15, arc.R - halfW + br);
+                const bandPad = Math.max(0.55, halfW + br + 0.35);
+                if (d < arc.R - bandPad || d > arc.R + bandPad) continue;
+
+                const vRad = b.vx * ux + b.vy * uy;
+                const vt = -b.vx * uy + b.vy * ux;
+                // Centripetal equation along tube centerline: N_out = m*v^2/R - F_radial_out
+                const fRadOut = rec.fx * ux + rec.fy * uy;
+                const nInwardNeed = (rec.mEff * vt * vt) / Math.max(0.2, arc.R) - fRadOut;
+
+                let hit = false, nx = 0, ny = 0, nMag = 0;
+                if (tight || d >= rOutLimit) {
+                  hit = true;
+                  b.x = arc.cx + ux * (tight ? arc.R : rOutLimit);
+                  b.y = arc.cy + uy * (tight ? arc.R : rOutLimit);
+                  if (tight) {
+                    b.vx -= vRad * ux; b.vy -= vRad * uy;
+                    nx = nInwardNeed >= 0 ? -ux : ux;
+                    ny = nInwardNeed >= 0 ? -uy : uy;
+                    nMag = Math.abs(nInwardNeed);
+                  } else {
+                    nx = -ux; ny = -uy;
+                    if (vRad > 0) { b.vx -= vRad * ux; b.vy -= vRad * uy; }
+                    nMag = Math.max(0, nInwardNeed);
+                  }
+                } else if (d <= rInLimit) {
+                  hit = true;
+                  b.x = arc.cx + ux * rInLimit;
+                  b.y = arc.cy + uy * rInLimit;
+                  nx = ux; ny = uy;
+                  if (vRad < 0) { b.vx -= vRad * ux; b.vy -= vRad * uy; }
+                  nMag = Math.max(0, -nInwardNeed);
                 }
-                const tx = -ny, ty = nx;
-                const vt = b.vx * tx + b.vy * ty;
-                if ((arc.mu || 0) > 1e-4 && press > 0.01 && Math.abs(vt) > 0.03) {
-                  const fMaxDv = arc.mu * press * dt / rec.mEff;
-                  const dv = Math.abs(vt) <= fMaxDv ? -vt : -Math.sign(vt) * fMaxDv;
-                  b.vx += dv * tx;
-                  b.vy += dv * ty;
+                if (hit) {
+                  fl.onSurface = true;
+                  nxSum += nMag * nx; nySum += nMag * ny;
+                  if ((arc.mu || 0) > 1e-4 && nMag > 0.01 && Math.abs(vt) > 0.03) {
+                    const tx = -uy, ty = ux;
+                    const fMaxDv = arc.mu * nMag * dt / rec.mEff;
+                    const dv = Math.abs(vt) <= fMaxDv ? -vt : -Math.sign(vt) * fMaxDv;
+                    b.vx += dv * tx; b.vy += dv * ty;
+                  }
+                  b._curSurfId = arc.id;
                 }
-                b._curSurfId = arc.id;
+              } else if (mode === 'outer') {
+                // Single convex outer wall (e.g. arch bridge / inner ring exterior)
+                const minR = arc.R + br;
+                if (d <= minR && d >= arc.R - 0.55) {
+                  fl.onSurface = true;
+                  const nx = ux, ny = uy;
+                  b.x = arc.cx + ux * minR;
+                  b.y = arc.cy + uy * minR;
+                  const vn = b.vx * nx + b.vy * ny;
+                  const vt = -b.vx * uy + b.vy * ux;
+                  const press = Math.max(0, -(rec.fx * nx + rec.fy * ny) - (rec.mEff * vt * vt) / Math.max(0.2, arc.R));
+                  nxSum += press * nx; nySum += press * ny;
+                  if (vn < 0) { b.vx -= vn * nx; b.vy -= vn * ny; }
+                  if ((arc.mu || 0) > 1e-4 && press > 0.01 && Math.abs(vt) > 0.03) {
+                    const tx = -uy, ty = ux;
+                    const fMaxDv = arc.mu * press * dt / rec.mEff;
+                    const dv = Math.abs(vt) <= fMaxDv ? -vt : -Math.sign(vt) * fMaxDv;
+                    b.vx += dv * tx; b.vy += dv * ty;
+                  }
+                  b._curSurfId = arc.id;
+                }
+              } else {
+                // Default: single concave inner wall
+                const maxR = arc.R - br;
+                if (d >= maxR && d <= arc.R + 0.55) {
+                  fl.onSurface = true;
+                  const nx = -ux, ny = -uy;
+                  b.x = arc.cx + ux * maxR;
+                  b.y = arc.cy + uy * maxR;
+                  const vn = b.vx * nx + b.vy * ny;
+                  const press = Math.max(0, -(rec.fx * nx + rec.fy * ny) + (rec.mEff * (b.vx * b.vx + b.vy * b.vy)) / Math.max(0.2, arc.R));
+                  nxSum += press * nx; nySum += press * ny;
+                  if (vn < 0) { b.vx -= vn * nx; b.vy -= vn * ny; }
+                  const tx = -ny, ty = nx;
+                  const vt = b.vx * tx + b.vy * ty;
+                  if ((arc.mu || 0) > 1e-4 && press > 0.01 && Math.abs(vt) > 0.03) {
+                    const fMaxDv = arc.mu * press * dt / rec.mEff;
+                    const dv = Math.abs(vt) <= fMaxDv ? -vt : -Math.sign(vt) * fMaxDv;
+                    b.vx += dv * tx; b.vy += dv * ty;
+                  }
+                  b._curSurfId = arc.id;
+                }
               }
             }
             b._lastSurfId = fl.onSurface ? (b._curSurfId ?? null) : null;
@@ -4759,15 +5007,159 @@
               b.statusText = tags.join(' + ');
             }
           }
+
+          // Block-on-plank vertical stacking + equal-and-opposite friction inside substep
+          for (let i = 0; i < bodies.length; i++) {
+            for (let j = i + 1; j < bodies.length; j++) {
+              const a = bodies[i], b = bodies[j];
+              if (bodyShape(a) !== 'block' && bodyShape(b) !== 'block') continue;
+              const ha = bodyHalfSize(a), hb = bodyHalfSize(b);
+              const dx = b.x - a.x, dy = b.y - a.y;
+              const ox = (ha.hw + hb.hw) - Math.abs(dx);
+              const oy = (ha.hh + hb.hh) - Math.abs(dy);
+              if (ox > 0 && oy > 0 && oy <= ox) {
+                const upper = a.y < b.y ? a : b;
+                const lower = a.y < b.y ? b : a;
+                const mU = upper.massless ? 0.08 : Math.max(0.05, upper.mass);
+                const mL = lower.massless ? 0.08 : Math.max(0.05, lower.mass);
+                const invSum = 1 / mU + 1 / mL;
+                if (lower._onSurfacePrev) {
+                  upper.y -= oy;
+                } else {
+                  upper.y -= oy * ((1 / mU) / invSum);
+                  lower.y += oy * ((1 / mL) / invSum);
+                }
+                const relVy = upper.vy - lower.vy;
+                if (relVy > 0) {
+                  const eV = brainState.smoothTrack ? 0 : 0.25;
+                  const jn = (-(1 + eV) * relVy) / (lower._onSurfacePrev ? (1 / mU) : invSum);
+                  upper.vy += jn / mU;
+                  if (!lower._onSurfacePrev) lower.vy -= jn / mL;
+                }
+                const nVal = Math.max(0, mU * Math.max(0, brainState.g));
+                const nRecU = plankNMap.get(upper.id);
+                const nRecL = plankNMap.get(lower.id);
+                nRecU.fy -= nVal;
+                if (!lower._onSurfacePrev) nRecL.fy += nVal;
+                upper._onSurfacePrev = true;
+                const muPair = Math.max(0, (lower.mu !== undefined ? lower.mu : (bodyShape(lower) === 'block' ? 0.25 : 0)));
+                if (muPair > 1e-4 && nVal > 0.01) {
+                  const vRelX = upper.vx - lower.vx;
+                  const jMax = muPair * nVal * dt;
+                  const jStop = Math.abs(vRelX) / invSum;
+                  const jF = Math.min(jMax, jStop);
+                  if (Math.abs(vRelX) > 1e-4) {
+                    const sgn = Math.sign(vRelX);
+                    upper.vx -= sgn * (jF / mU);
+                    lower.vx += sgn * (jF / mL);
+                    const fMag = Math.abs(vRelX) > 0.04 ? (muPair * nVal) : (jF / dt);
+                    plankFMap.get(upper.id).fx -= sgn * fMag;
+                    plankFMap.get(lower.id).fx += sgn * fMag;
+                  }
+                }
+              }
+            }
+          }
+
+          // Inextensible light rope constraints (2 iterations for crisp tightness)
+          for (let iter = 0; iter < 2; iter++) {
+            for (const rp of ropes) {
+              const pa = getSpringEndPos(rp.a), pb = getSpringEndPos(rp.b);
+              const dx = pb.x - pa.x, dy = pb.y - pa.y;
+              const dist = Math.hypot(dx, dy);
+              if (dist > rp.L && dist > 1e-4) {
+                const ux = dx / dist, uy = dy / dist;
+                const mA = pa.body ? (pa.body.massless ? 0.08 : Math.max(0.05, pa.body.mass)) : Infinity;
+                const mB = pb.body ? (pb.body.massless ? 0.08 : Math.max(0.05, pb.body.mass)) : Infinity;
+                const invA = pa.body ? 1 / mA : 0;
+                const invB = pb.body ? 1 / mB : 0;
+                const invSum = invA + invB;
+                if (invSum <= 0) continue;
+                const corr = dist - rp.L;
+                if (pa.body) { pa.body.x += ux * corr * (invA / invSum); pa.body.y += uy * corr * (invA / invSum); }
+                if (pb.body) { pb.body.x -= ux * corr * (invB / invSum); pb.body.y -= uy * corr * (invB / invSum); }
+                const rvx = (pb.body ? pb.body.vx : 0) - (pa.body ? pa.body.vx : 0);
+                const rvy = (pb.body ? pb.body.vy : 0) - (pa.body ? pa.body.vy : 0);
+                const velAlong = rvx * ux + rvy * uy;
+                if (velAlong > 0) {
+                  const jImp = velAlong / invSum;
+                  if (pa.body) { pa.body.vx += (jImp / mA) * ux; pa.body.vy += (jImp / mA) * uy; }
+                  if (pb.body) { pb.body.vx -= (jImp / mB) * ux; pb.body.vy -= (jImp / mB) * uy; }
+                  if (iter === 0) ropeTAcc.set(rp.id, (ropeTAcc.get(rp.id) || 0) + jImp / dt);
+                }
+              }
+            }
+          }
+        }
+
+        // Attach smoothed rope tension & plank-block forces to lastForces for rendering
+        for (const rp of ropes) {
+          const tAvg = (ropeTAcc.get(rp.id) || 0) / subSteps;
+          rp.lastTension = (rp.lastTension || 0) * 0.55 + tAvg * 0.45;
+          const pa = getSpringEndPos(rp.a), pb = getSpringEndPos(rp.b);
+          const dx = pb.x - pa.x, dy = pb.y - pa.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > rp.L - 0.04 && dist > 1e-4 && rp.lastTension > 0.08) {
+            const ux = dx / dist, uy = dy / dist;
+            if (pa.body) {
+              if (!pa.body.lastForces) pa.body.lastForces = [];
+              pa.body.lastForces.push({ name: 'T', fx: rp.lastTension * ux, fy: rp.lastTension * uy, color: '#b45309' });
+              if (!pa.body.statusText?.includes('轻绳')) pa.body.statusText = (pa.body.statusText ? pa.body.statusText + ' + ' : '') + '轻绳牵拉';
+            }
+            if (pb.body) {
+              if (!pb.body.lastForces) pb.body.lastForces = [];
+              pb.body.lastForces.push({ name: 'T', fx: -rp.lastTension * ux, fy: -rp.lastTension * uy, color: '#b45309' });
+              if (!pb.body.statusText?.includes('轻绳')) pb.body.statusText = (pb.body.statusText ? pb.body.statusText + ' + ' : '') + '轻绳牵拉';
+            }
+          } else {
+            rp.lastTension = 0;
+          }
+        }
+        for (const b of bodies) {
+          const pn = plankNMap.get(b.id), pf = plankFMap.get(b.id);
+          if (pn && Math.hypot(pn.fx, pn.fy) > 0.05) {
+            if (!b.lastForces) b.lastForces = [];
+            if (!b.lastForces.some(x => x.name === 'N')) b.lastForces.push({ name: 'N', fx: pn.fx, fy: pn.fy, color: '#7c3aed' });
+          }
+          if (pf && Math.hypot(pf.fx, pf.fy) > 0.05) {
+            if (!b.lastForces) b.lastForces = [];
+            b.lastForces.push({ name: 'f', fx: pf.fx, fy: pf.fy, color: '#ea580c' });
+          }
         }
 
         // Body-to-body 2D elastic/inelastic collision!
         for (let i = 0; i < bodies.length; i++) {
           for (let j = i + 1; j < bodies.length; j++) {
             const a = bodies[i], b = bodies[j];
+            const isBlockPair = bodyShape(a) === 'block' || bodyShape(b) === 'block';
+            if (isBlockPair) {
+              const ha = bodyHalfSize(a), hb = bodyHalfSize(b);
+              const dx = b.x - a.x, dy = b.y - a.y;
+              const ox = (ha.hw + hb.hw) - Math.abs(dx);
+              const oy = (ha.hh + hb.hh) - Math.abs(dy);
+              if (ox > 0 && oy > 0 && ox < oy) {
+                const nx = dx >= 0 ? 1 : -1;
+                const ma = a.massless ? 0.08 : Math.max(0.05, a.mass);
+                const mb = b.massless ? 0.08 : Math.max(0.05, b.mass);
+                const invSum = 1 / ma + 1 / mb;
+                a.x -= nx * ox * ((1 / ma) / invSum);
+                b.x += nx * ox * ((1 / mb) / invSum);
+                const velAlongN = (b.vx - a.vx) * nx;
+                if (velAlongN < 0) {
+                  const eRest = 0.5 * ((a.e ?? 0.7) + (b.e ?? 0.7));
+                  const jImp = (-(1 + eRest) * velAlongN) / invSum;
+                  a.vx -= (jImp / ma) * nx;
+                  b.vx += (jImp / mb) * nx;
+                  const mxC = (a.x + b.x) / 2, myC = (a.y + b.y) / 2;
+                  brainState.ripples.push({ x: mxC, y: myC, r: 0.18, maxR: 1.15, alpha: 0.9, color: '#e11d48' });
+                  recordBrainEvent(mxC, myC, '碰撞', '#e11d48');
+                }
+              }
+              continue;
+            }
             const dx = b.x - a.x, dy = b.y - a.y;
             const dist = Math.hypot(dx, dy);
-            const minD = a.r + b.r;
+            const minD = (a.r || 0.34) + (b.r || 0.34);
             if (dist < minD && dist > 1e-5) {
               const headOn1D = brainState.smoothTrack && (Math.abs(dy) < 0.38 * minD || (a._onSurfacePrev && b._onSurfacePrev && Math.abs(dy) < 0.55 * minD));
               const nx = headOn1D ? (dx >= 0 ? 1 : -1) : (dx / dist);
@@ -4858,7 +5250,7 @@
             ctx.strokeStyle = isSel ? '#0f172a' : '#fff';
             ctx.lineWidth = isSel ? 2.5 : 2;
             ctx.beginPath(); ctx.arc(p.x, p.y, 14 * brainState.cam.zoom, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-            ctx.fillStyle = '#78350f'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+            ctx.fillStyle = '#78350f'; ctx.font = bf(10); ctx.textAlign = 'center';
             ctx.fillText(`GM=${f.GM}`, p.x, p.y + 26 * brainState.cam.zoom);
           } else {
             const p = bWorldToPx(f.x, f.y);
@@ -4872,7 +5264,7 @@
             ctx.strokeRect(p.x, p.y, pw, ph);
             ctx.setLineDash([]);
             ctx.fillStyle = isE ? '#be123c' : '#0369a1';
-            ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'left';
+            ctx.font = bf(11); ctx.textAlign = 'left';
             ctx.fillText(isE ? `E (${f.Ex}, ${f.Ey})` : `B=${f.B}`, p.x + 6, p.y + 15);
             if (!isE) {
               ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -4961,28 +5353,97 @@
           }
         }
 
-        // 2.5 Circular Arc Tracks (圆弧轨道)
+        // 2.5 Circular Arc Tracks (单内壁 / 双壁圆管 / 单外壁)
         for (const arc of brainState.entities.filter(e => e.kind === 'arc')) {
           const isSel = arc.id === sel;
+          const mode = arc.mode || 'inner';
           const cp = bWorldToPx(arc.cx, arc.cy);
           const pr = arc.R * s;
+          const span = arcSpanDeg(arc.a1, arc.a2);
+          const isFull = span >= 359;
           const startC = -(arc.a1 * Math.PI) / 180;
           const endC = -(arc.a2 * Math.PI) / 180;
           ctx.save();
-          ctx.strokeStyle = isSel ? '#4f46e5' : '#334155';
-          ctx.lineWidth = 5;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.arc(cp.x, cp.y, pr, startC, endC, true);
-          ctx.stroke();
-          ctx.strokeStyle = isSel ? 'rgba(79,70,229,0.55)' : 'rgba(100,116,139,0.4)';
-          ctx.lineWidth = 1.2;
-          ctx.setLineDash([3, 3]);
+          if (mode === 'tube') {
+            const halfW = Math.max(0.18, (arc.tubeW || 0.74) / 2) * s;
+            // Semi-transparent channel fill
+            ctx.strokeStyle = isSel ? 'rgba(99,102,241,0.16)' : 'rgba(100,116,139,0.12)';
+            ctx.lineWidth = halfW * 2;
+            ctx.lineCap = 'butt';
+            ctx.beginPath();
+            if (isFull) ctx.arc(cp.x, cp.y, pr, 0, Math.PI * 2);
+            else ctx.arc(cp.x, cp.y, pr, startC, endC, true);
+            ctx.stroke();
+            // Outer & inner solid walls
+            ctx.strokeStyle = isSel ? '#4f46e5' : '#334155';
+            ctx.lineWidth = 3.2;
+            ctx.lineCap = 'round';
+            [pr + halfW, Math.max(6, pr - halfW)].forEach(rr => {
+              ctx.beginPath();
+              if (isFull) ctx.arc(cp.x, cp.y, rr, 0, Math.PI * 2);
+              else ctx.arc(cp.x, cp.y, rr, startC, endC, true);
+              ctx.stroke();
+            });
+            // Subtle dashed centerline for visual placement
+            ctx.strokeStyle = isSel ? 'rgba(79,70,229,0.45)' : 'rgba(100,116,139,0.32)';
+            ctx.lineWidth = 1.2;
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            if (isFull) ctx.arc(cp.x, cp.y, pr, 0, Math.PI * 2);
+            else ctx.arc(cp.x, cp.y, pr, startC, endC, true);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          } else {
+            ctx.strokeStyle = isSel ? '#4f46e5' : (mode === 'outer' ? '#0891b2' : '#334155');
+            ctx.lineWidth = 5;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            if (isFull) ctx.arc(cp.x, cp.y, pr, 0, Math.PI * 2);
+            else ctx.arc(cp.x, cp.y, pr, startC, endC, true);
+            ctx.stroke();
+          }
+          // Center crosshair & concentric snap halo
+          const isArcCenterSnap = snap && snap.kind === 'arc_center' && snap.id === arc.id;
+          if (isArcCenterSnap) {
+            ctx.fillStyle = 'rgba(16,185,129,0.22)';
+            ctx.strokeStyle = '#10b981';
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(cp.x, cp.y, 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          }
+          ctx.strokeStyle = isArcCenterSnap ? '#059669' : (isSel ? 'rgba(79,70,229,0.6)' : 'rgba(100,116,139,0.45)');
+          ctx.lineWidth = isArcCenterSnap ? 2 : 1.2;
+          ctx.setLineDash(isArcCenterSnap ? [] : [3, 3]);
           ctx.beginPath(); ctx.moveTo(cp.x - 6, cp.y); ctx.lineTo(cp.x + 6, cp.y); ctx.moveTo(cp.x, cp.y - 6); ctx.lineTo(cp.x, cp.y + 6); ctx.stroke();
           ctx.setLineDash([]);
+          if (!brainState.playing && !isFull) {
+            const pA1 = bWorldToPx(arc.cx + Math.cos(arc.a1 * Math.PI / 180) * arc.R, arc.cy - Math.sin(arc.a1 * Math.PI / 180) * arc.R);
+            const pA2 = bWorldToPx(arc.cx + Math.cos(arc.a2 * Math.PI / 180) * arc.R, arc.cy - Math.sin(arc.a2 * Math.PI / 180) * arc.R);
+            [ [pA1, '#4f46e5', `${Math.round(arc.a1)}°`], [pA2, '#059669', `${Math.round(arc.a2)}°`] ].forEach(([hp, col, lbl]) => {
+              ctx.fillStyle = '#fff'; ctx.strokeStyle = col; ctx.lineWidth = 2.2;
+              ctx.beginPath(); ctx.arc(hp.x, hp.y, 6.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+              if (isSel) {
+                ctx.fillStyle = col; ctx.font = bf(10); ctx.textAlign = 'center';
+                ctx.fillText(lbl, hp.x, hp.y - 10);
+              }
+            });
+          }
+          // Place R label cleanly along the top-right rim so concentric circles never overlap labels!
+          const lblDeg = isFull ? 45 : (arc.a1 + span / 2);
+          const lblRad = lblDeg * Math.PI / 180;
+          const rimR = mode === 'tube' ? (pr + Math.max(0.18, (arc.tubeW || 0.74) / 2) * s + 14) : (pr + 14);
+          const lx = cp.x + Math.cos(lblRad) * rimR;
+          const ly = cp.y - Math.sin(lblRad) * rimR;
+          const modeTag = mode === 'tube' ? '圆管 ' : (mode === 'outer' ? '外壁 ' : '');
+          const rTxt = isSel ? `${modeTag}R=${arc.R}m${isFull ? '' : ' · ' + Math.round(span) + '°'}` : `${modeTag}R=${arc.R}m`;
+          ctx.font = bf(10);
+          const rtw = ctx.measureText(rTxt).width + 10;
+          ctx.fillStyle = 'rgba(255,255,255,0.92)';
+          ctx.strokeStyle = isSel ? '#c7d2fe' : '#e2e8f0';
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.roundRect(lx - rtw / 2, ly - 9, rtw, 18, 9); ctx.fill(); ctx.stroke();
           ctx.fillStyle = isSel ? '#4338ca' : '#64748b';
-          ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
-          ctx.fillText(`R=${arc.R}m`, cp.x, cp.y + 15);
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText(rTxt, lx, ly);
           ctx.restore();
         }
 
@@ -5013,6 +5474,46 @@
             ctx.strokeStyle = '#ffffff';
             ctx.lineWidth = 2;
             ctx.beginPath(); ctx.arc(ep.x, ep.y, bound ? 6.5 : 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          });
+        }
+
+        // 3.2 Light Ropes (轻绳：拉直实线，松弛垂曲线)
+        for (const rpRaw of brainState.entities.filter(e => e.kind === 'rope')) {
+          const rp = normalizeRope(rpRaw);
+          const paW = getSpringEndPos(rp.a), pbW = getSpringEndPos(rp.b);
+          const p1 = bWorldToPx(paW.x, paW.y);
+          const p2 = bWorldToPx(pbW.x, pbW.y);
+          const distW = Math.hypot(pbW.x - paW.x, pbW.y - paW.y);
+          const taut = distW >= rp.L - 0.04;
+          ctx.save();
+          ctx.strokeStyle = rp.id === sel ? '#0f172a' : (taut ? '#b45309' : '#94a3b8');
+          ctx.lineWidth = taut ? 2.8 : 2.0;
+          ctx.setLineDash(taut ? [] : [5, 4]);
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          if (taut) {
+            ctx.lineTo(p2.x, p2.y);
+          } else {
+            const slack = Math.max(0.1, rp.L - distW);
+            const mx = (p1.x + p2.x) / 2;
+            const my = (p1.y + p2.y) / 2 + Math.min(72, slack * s * 0.45);
+            ctx.quadraticCurveTo(mx, my, p2.x, p2.y);
+          }
+          ctx.stroke();
+          ctx.setLineDash([]);
+          if (rp.id === sel || (taut && rp.lastTension > 0.1)) {
+            const mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2 - 12;
+            ctx.font = bf(10); ctx.textAlign = 'center';
+            ctx.fillStyle = taut ? '#92400e' : '#64748b';
+            ctx.fillText(taut ? `T=${(rp.lastTension || 0).toFixed(1)}N · L=${rp.L.toFixed(1)}m` : `松弛 · L=${rp.L.toFixed(1)}m`, mx, my);
+          }
+          ctx.restore();
+          [ [p1, rp.a], [p2, rp.b] ].forEach(([ep, endCfg]) => {
+            const bound = endCfg.type === 'body';
+            ctx.fillStyle = bound ? '#f59e0b' : '#0f172a';
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(ep.x, ep.y, bound ? 6 : 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
           });
         }
 
@@ -5059,21 +5560,34 @@
           }
           const bp = bWorldToPx(b.x, b.y);
           const isSnapBody = snap && snap.kind === 'body' && snap.id === b.id;
-          const pr = b.r * s * (isSnapBody ? 1.26 : 1.0);
+          const isBlk = bodyShape(b) === 'block';
+          const hs = bodyHalfSize(b);
+          const pr = (isBlk ? hs.hh : (b.r || 0.34)) * s * (isSnapBody ? 1.15 : 1.0);
 
           if (isSnapBody) {
             ctx.fillStyle = 'rgba(16,185,129,0.22)';
             ctx.strokeStyle = '#10b981';
             ctx.lineWidth = 2;
-            ctx.beginPath(); ctx.arc(bp.x, bp.y, pr + 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            if (isBlk) {
+              ctx.beginPath(); ctx.roundRect(bp.x - hs.hw * s - 8, bp.y - hs.hh * s - 8, hs.hw * 2 * s + 16, hs.hh * 2 * s + 16, 8); ctx.fill(); ctx.stroke();
+            } else {
+              ctx.beginPath(); ctx.arc(bp.x, bp.y, pr + 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            }
           }
 
-          ctx.fillStyle = b.color || '#3b82f6';
-          ctx.strokeStyle = isSnapBody ? '#047857' : (b.id === sel ? '#0f172a' : '#1e3a8a');
+          ctx.fillStyle = b.color || (isBlk ? '#d97706' : '#3b82f6');
+          ctx.strokeStyle = isSnapBody ? '#047857' : (b.id === sel ? '#0f172a' : (isBlk ? '#78350f' : '#1e3a8a'));
           ctx.lineWidth = (b.id === sel || isSnapBody) ? 3 : 1.8;
-          ctx.beginPath(); ctx.arc(bp.x, bp.y, pr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = '#fff'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          ctx.fillText(b.massless ? '轻' : `${b.mass}kg`, bp.x, bp.y);
+          if (isBlk) {
+            ctx.beginPath();
+            ctx.roundRect(bp.x - hs.hw * s, bp.y - hs.hh * s, hs.hw * 2 * s, hs.hh * 2 * s, 5);
+            ctx.fill(); ctx.stroke();
+          } else {
+            ctx.beginPath(); ctx.arc(bp.x, bp.y, pr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          }
+          ctx.fillStyle = '#fff'; ctx.font = bf(10); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          const lblTxt = b.massless ? '轻' : (isBlk && hs.hw * 2 >= 1.5 ? `${b.mass}kg · ${Number((hs.hw*2).toFixed(1))}m` : `${b.mass}kg`);
+          ctx.fillText(lblTxt, bp.x, bp.y);
 
           // Force vectors (G, N, f, Fe, Fb, Fs, Fg)
           if (brainState.showForces && b.lastForces && b.lastForces.length > 0) {
@@ -5101,13 +5615,14 @@
             ? '松手吸附连接'
             : `${b.statusText || '静止'} · v=${spd.toFixed(1)}`;
           ctx.save();
-          ctx.font = '600 10px sans-serif';
-          const tw = ctx.measureText(statusLabel).width + 12;
-          const by = bp.y - pr - 16;
+          ctx.font = bf(10, '600');
+          const tw = ctx.measureText(statusLabel).width + (brainState.largeFont ? 16 : 12);
+          const bh = brainState.largeFont ? 22 : 18;
+          const by = bp.y - pr - (brainState.largeFont ? 20 : 16);
           ctx.fillStyle = isSnapBody ? '#d1fae5' : 'rgba(255,255,255,0.94)';
           ctx.strokeStyle = isSnapBody ? '#10b981' : '#cbd5e1';
           ctx.lineWidth = 1;
-          ctx.beginPath(); ctx.roundRect(bp.x - tw / 2, by - 9, tw, 18, 9); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.roundRect(bp.x - tw / 2, by - bh / 2, tw, bh, bh / 2); ctx.fill(); ctx.stroke();
           ctx.fillStyle = isSnapBody ? '#065f46' : '#334155';
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillText(statusLabel, bp.x, by);
@@ -5125,7 +5640,7 @@
           ctx.moveTo(ep.x, ep.y - 7); ctx.lineTo(ep.x + 7, ep.y);
           ctx.lineTo(ep.x, ep.y + 7); ctx.lineTo(ep.x - 7, ep.y);
           ctx.closePath(); ctx.fill(); ctx.stroke();
-          ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+          ctx.font = bf(10); ctx.textAlign = 'center';
           ctx.fillStyle = ev.color || '#e11d48';
           ctx.fillText(ev.label, ep.x, ep.y - 11);
           ctx.restore();
@@ -5226,10 +5741,20 @@
         let html = `<div class="font-bold text-slate-900 pb-1.5 border-b border-slate-100">${ent.name}</div>`;
         if (ent.kind === 'body') {
           const spd = Math.hypot(ent.vx, ent.vy);
+          const isBlk = bodyShape(ent) === 'block';
           html += `
             <div class="text-[11px] bg-indigo-50/70 text-indigo-900 px-2 py-1.5 rounded-lg border border-indigo-100 font-medium tabular">
               状态：${ent.statusText || '静止'}<br/>速率：${spd.toFixed(2)} m/s<br/><span class="text-[10px] text-slate-600">${formatBrainForceSummary(ent)}</span>
             </div>
+            <div class="grid grid-cols-2 gap-1 text-[11px]">
+              <button type="button" data-bshape="ball" class="py-1 rounded-lg border font-semibold transition ${!isBlk ? 'bg-blue-600 text-white border-blue-600' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'}">● 小球</button>
+              <button type="button" data-bshape="block" class="py-1 rounded-lg border font-semibold transition ${isBlk ? 'bg-amber-600 text-white border-amber-600' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'}">▭ 木板 / 滑块</button>
+            </div>
+            ${isBlk
+              ? row('长度 w (m)', 'w', Number((ent.w || 2.4).toFixed(2)), 0.1) +
+                row('高度 h (m)', 'h', Number((ent.h || 0.44).toFixed(2)), 0.05) +
+                row('板面动摩擦 μ', 'mu', ent.mu !== undefined ? ent.mu : 0.25, 0.05)
+              : row('半径 r (m)', 'r', Number((ent.r || 0.34).toFixed(2)), 0.05)}
             <label class="flex items-center justify-between cursor-pointer text-slate-700 bg-slate-50 px-2 py-1.5 rounded-lg border border-slate-200">
               <span>轻质 (忽略质量)</span>
               <input type="checkbox" data-check="massless" ${ent.massless ? 'checked' : ''} class="rounded text-violet-600" />
@@ -5240,6 +5765,19 @@
             ${row('弹性恢复 e（球间）', 'e', ent.e, 0.05)}
             ${row('恒定外力 F (N)', 'Fext', ent.Fext || 0, 1)}
             ${row('外力角 (° 右0上90)', 'Fdeg', ent.Fdeg || 0, 15)}
+            <div class="pt-1 border-t border-pink-100 space-y-1">
+              <div class="flex items-center justify-between text-[11px] text-pink-700 font-semibold">
+                <span>变力函数 F(t)</span>
+                <span class="text-[10px] font-normal text-slate-400">留空则用恒力</span>
+              </div>
+              <input type="text" id="inpBrainFexpr" value="${(ent.Fexpr || '').replace(/"/g, '&quot;')}" placeholder="如 6*t 或 8*sin(2*t)" class="w-full text-[11px] font-mono border border-pink-200 rounded px-2 py-1 bg-pink-50/30 focus:outline-none focus:border-pink-400" />
+              <div class="flex flex-wrap gap-1">
+                <button type="button" data-fexpr="" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-50 border border-slate-200 hover:bg-slate-100">恒力</button>
+                <button type="button" data-fexpr="4*t" class="text-[10px] px-1.5 py-0.5 rounded bg-pink-50 text-pink-700 border border-pink-200 hover:bg-pink-100">4*t</button>
+                <button type="button" data-fexpr="8*sin(2*t)" class="text-[10px] px-1.5 py-0.5 rounded bg-pink-50 text-pink-700 border border-pink-200 hover:bg-pink-100">8*sin(2*t)</button>
+                <button type="button" data-fexpr="t<2?8:0" class="text-[10px] px-1.5 py-0.5 rounded bg-pink-50 text-pink-700 border border-pink-200 hover:bg-pink-100">t&lt;2?8:0</button>
+              </div>
+            </div>
             ${hasEM ? `<div class="pt-1.5 border-t border-rose-100 space-y-1.5">
               <div class="text-[10px] font-semibold text-rose-600">⚡ 检测到电磁场：请确认带电量</div>
               ${row('电荷量 q (C)', 'q', ent.q, 0.5)}
@@ -5262,10 +5800,31 @@
               </div>
             </div>`;
         } else if (ent.kind === 'arc') {
-          html += row('圆弧半径 R (m)', 'R', ent.R, 0.2) + row('起始角 a₁ (°)', 'a1', ent.a1, 15) + row('终止角 a₂ (°)', 'a2', ent.a2, 15) + row('动摩擦 μ', 'mu', ent.mu || 0, 0.05) +
-            `<div class="flex flex-wrap gap-1 pt-1">
-              <button type="button" data-arc-preset="q" class="text-[10px] px-2 py-1 rounded bg-slate-50 border border-slate-200 hover:bg-slate-100">1/4 圆弧</button>
-              <button type="button" data-arc-preset="semi" class="text-[10px] px-2 py-1 rounded bg-slate-50 border border-slate-200 hover:bg-slate-100">竖直半圆</button>
+          const span = Math.round(arcSpanDeg(ent.a1, ent.a2));
+          const mode = ent.mode || 'inner';
+          html += `<div class="grid grid-cols-3 gap-1 text-[10px]">
+              <button type="button" data-arc-mode="inner" class="py-1 rounded-lg border font-semibold transition ${mode === 'inner' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'}">单内壁</button>
+              <button type="button" data-arc-mode="tube" class="py-1 rounded-lg border font-semibold transition ${mode === 'tube' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'}">双壁圆管</button>
+              <button type="button" data-arc-mode="outer" class="py-1 rounded-lg border font-semibold transition ${mode === 'outer' ? 'bg-cyan-600 text-white border-cyan-600' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'}">单外壁</button>
+            </div>` +
+            row('圆弧半径 R (m)', 'R', ent.R, 0.1) +
+            (mode === 'tube' ? row('管径宽度 (m)', 'tubeW', Number((ent.tubeW || 0.74).toFixed(2)), 0.04) : '') +
+            row('起始角 a₁ (°)', 'a1', ent.a1, 1) +
+            row('终止角 a₂ (°)', 'a2', ent.a2, 1) +
+            row('动摩擦 μ', 'mu', ent.mu || 0, 0.05) +
+            (mode === 'tube' ? `<div class="flex flex-wrap gap-1">
+              <button type="button" id="btnArcFitBall" class="flex-1 text-[10px] font-semibold py-1 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition">管径贴合球径</button>
+              <button type="button" id="btnArcPutBall" class="flex-1 text-[10px] font-semibold py-1 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition">把球放入管内</button>
+            </div>` : '') +
+            `<div class="text-[10px] text-indigo-700 bg-indigo-50/70 px-2 py-1 rounded border border-indigo-100">
+              ${mode === 'tube' ? '细圆管模型：小球在管壁内运动不穿模，最高点 v=0 也不脱离。' : `当前圆心角跨度：<b>${span}°</b>（拖动圆心靠近其他圆可自动对齐同心圆）`}
+            </div>
+            <div class="flex flex-wrap gap-1 pt-1">
+              <button type="button" data-arc-preset="37" class="text-[10px] px-2 py-1 rounded bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100">37° 弧</button>
+              <button type="button" data-arc-preset="53" class="text-[10px] px-2 py-1 rounded bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100">53° 弧</button>
+              <button type="button" data-arc-preset="q" class="text-[10px] px-2 py-1 rounded bg-slate-50 border border-slate-200 hover:bg-slate-100">1/4 圆</button>
+              <button type="button" data-arc-preset="semi" class="text-[10px] px-2 py-1 rounded bg-slate-50 border border-slate-200 hover:bg-slate-100">半圆</button>
+              <button type="button" data-arc-preset="full" class="text-[10px] px-2 py-1 rounded bg-slate-50 border border-slate-200 hover:bg-slate-100">全圆</button>
             </div>`;
         } else if (ent.kind === 'field') {
           if (ent.fieldType === 'efield') html += row('场强 Ex', 'Ex', ent.Ex, 1) + row('场强 Ey', 'Ey', ent.Ey, 1);
@@ -5279,13 +5838,98 @@
               A 端：<b>${lbl(sp.a)}</b><br/>B 端：<b>${lbl(sp.b)}</b><br/>
               <span class="text-[10px] text-teal-700">直接拖动任意一端的圆点靠近物体即可吸附连接！</span>
             </div>`;
+        } else if (ent.kind === 'rope') {
+          const rp = normalizeRope(ent);
+          const lbl = (e) => e.type === 'body' ? (brainState.entities.find(x => x.id === e.bodyId)?.name || '物体') : '固定端';
+          const pa = getSpringEndPos(rp.a), pb = getSpringEndPos(rp.b);
+          const curD = Math.hypot(pb.x - pa.x, pb.y - pa.y);
+          html += row('绳长 L (m)', 'L', Number(rp.L.toFixed(2)), 0.1) +
+            `<button type="button" id="btnRopeFitLen" class="w-full text-[11px] font-medium py-1 rounded bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition">按当前距离设为绳长 (${curD.toFixed(2)}m)</button>
+            <div class="text-[11px] bg-amber-50/70 text-amber-900 p-2 rounded-lg border border-amber-100 leading-relaxed">
+              A 端：<b>${lbl(rp.a)}</b><br/>B 端：<b>${lbl(rp.b)}</b><br/>当前张力：<b>${(rp.lastTension || 0).toFixed(1)} N</b><br/>
+              <span class="text-[10px] text-amber-700">轻绳只拉不推；拖动两端圆点可吸附物体或轨道端点。</span>
+            </div>`;
         }
         box.innerHTML = html;
 
+        box.querySelectorAll('[data-bshape]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const next = btn.dataset.bshape;
+            ent.shape = next;
+            if (next === 'block') {
+              if (!ent.w) ent.w = 2.4;
+              if (!ent.h) ent.h = 0.44;
+              if (ent.mu === undefined) ent.mu = 0.25;
+            } else {
+              if (!ent.r) ent.r = 0.34;
+            }
+            saveBrainSnapshot(); renderBrainInspector(); renderBrain();
+          });
+        });
+        const fitRopeBtn = el('btnRopeFitLen');
+        if (fitRopeBtn && ent.kind === 'rope') {
+          fitRopeBtn.addEventListener('click', () => {
+            const pa = getSpringEndPos(ent.a), pb = getSpringEndPos(ent.b);
+            ent.L = Math.max(0.2, Number(Math.hypot(pb.x - pa.x, pb.y - pa.y).toFixed(2)));
+            saveBrainSnapshot(); renderBrainInspector(); renderBrain();
+          });
+        }
+
+        const fexprInp = el('inpBrainFexpr');
+        if (fexprInp) {
+          fexprInp.addEventListener('input', () => {
+            ent.Fexpr = fexprInp.value;
+            saveBrainSnapshot(); renderBrain();
+          });
+        }
+        box.querySelectorAll('[data-fexpr]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            ent.Fexpr = btn.dataset.fexpr;
+            if (ent.Fexpr && !(ent.Fext > 0)) ent.Fext = 0;
+            saveBrainSnapshot(); renderBrainInspector(); renderBrain();
+          });
+        });
+        box.querySelectorAll('[data-arc-mode]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            pushBrainUndo();
+            ent.mode = btn.dataset.arcMode;
+            if (ent.mode === 'tube' && !(ent.tubeW > 0)) {
+              const firstB = brainState.entities.find(x => x.kind === 'body');
+              ent.tubeW = firstB ? Number((bodyHalfSize(firstB).hh * 2 + 0.04).toFixed(2)) : 0.72;
+            }
+            saveBrainSnapshot(); renderBrainInspector(); renderBrain();
+          });
+        });
+        if (el('btnArcFitBall') && ent.kind === 'arc') {
+          el('btnArcFitBall').addEventListener('click', () => {
+            const firstB = brainState.entities.find(x => x.kind === 'body');
+            if (!firstB) { showToast('画布上还没有小球'); return; }
+            pushBrainUndo();
+            ent.tubeW = Number((bodyHalfSize(firstB).hh * 2).toFixed(2));
+            saveBrainSnapshot(); renderBrainInspector(); renderBrain();
+            showToast(`管径已精确贴合「${firstB.name}」直径 (${ent.tubeW}m)`);
+          });
+        }
+        if (el('btnArcPutBall') && ent.kind === 'arc') {
+          el('btnArcPutBall').addEventListener('click', () => {
+            const firstB = brainState.entities.find(x => x.kind === 'body');
+            if (!firstB) { showToast('请先添加一个小球'); return; }
+            pushBrainUndo();
+            firstB.x = ent.cx;
+            firstB.y = ent.cy + ent.R;
+            firstB.trail = [];
+            saveBrainSnapshot(); renderBrainInspector(); renderBrain();
+            showToast(`已将「${firstB.name}」放到圆管最低点`);
+          });
+        }
         box.querySelectorAll('[data-arc-preset]').forEach(btn => {
           btn.addEventListener('click', () => {
-            if (btn.dataset.arcPreset === 'q') { ent.a1 = 180; ent.a2 = 270; }
-            else { ent.a1 = 270; ent.a2 = 90; }
+            const mode = btn.dataset.arcPreset;
+            if (mode === '37') { ent.a1 = 233; ent.a2 = 270; }
+            else if (mode === '53') { ent.a1 = 217; ent.a2 = 270; }
+            else if (mode === 'q') { ent.a1 = 180; ent.a2 = 270; }
+            else if (mode === 'semi') { ent.a1 = 270; ent.a2 = 90; }
+            else if (mode === 'full') { ent.a1 = 0; ent.a2 = 360; }
             saveBrainSnapshot(); renderBrainInspector(); renderBrain();
           });
         });
@@ -5315,7 +5959,7 @@
         box.querySelectorAll('[data-prop]').forEach(inp => {
           inp.addEventListener('change', () => {
             const v = parseFloat(inp.value);
-            if (!Number.isNaN(v)) ent[inp.dataset.prop] = v;
+            if (!Number.isNaN(v)) { pushBrainUndo(); ent[inp.dataset.prop] = v; }
             saveBrainSnapshot();
             updateBrainLint();
             renderBrain();
@@ -5339,7 +5983,8 @@
           const c = bPxToWorld(rect.width / 2, rect.height / 2);
           const kind = btn.dataset.add;
           let ent;
-          if (kind === 'body') ent = { id: brainNextId++, kind: 'body', name: `物体 ${brainNextId-1}`, x: c.x + (Math.random()-0.5)*1.4, y: c.y - 1.2, vx: 0, vy: 0, mass: 2, massless: false, q: 0, r: 0.34, e: 0.75, color: '#7c3aed', trail: [], statusText: '静止 · 待释放' };
+          if (kind === 'body') ent = { id: brainNextId++, kind: 'body', shape: 'ball', name: `小球 ${brainNextId-1}`, x: c.x + (Math.random()-0.5)*1.2, y: c.y - 1.2, vx: 0, vy: 0, mass: 2, massless: false, q: 0, r: 0.34, e: 0.8, color: '#7c3aed', trail: [], statusText: '静止 · 待释放' };
+          if (kind === 'plank') ent = { id: brainNextId++, kind: 'body', shape: 'block', name: `木板 ${brainNextId-1}`, x: c.x, y: c.y + 0.6, vx: 0, vy: 0, mass: 3, massless: false, q: 0, w: 3.4, h: 0.44, mu: 0.25, e: 0.2, color: '#d97706', trail: [], statusText: '静止 · 待释放' };
           if (kind === 'flat') ent = { id: brainNextId++, kind: 'surface', name: '水平轨道', x1: c.x - 3, y1: c.y + 1.5, x2: c.x + 3, y2: c.y + 1.5, mu: 0.1, beltSpeed: 0 };
           if (kind === 'slope') ent = { id: brainNextId++, kind: 'surface', name: '斜面轨道', x1: c.x - 2.2, y1: c.y - 0.8, x2: c.x + 2.2, y2: c.y + 1.6, mu: 0.15, beltSpeed: 0 };
           if (kind === 'arc') ent = { id: brainNextId++, kind: 'arc', name: '圆弧轨道', cx: c.x, cy: c.y - 0.4, R: 2.4, a1: 180, a2: 270, mu: 0.0 };
@@ -5353,7 +5998,15 @@
               b: { type: 'free', x: c.x + 1.3, y: c.y - 0.5, bodyId: null }
             };
           }
+          if (kind === 'rope') {
+            ent = {
+              id: brainNextId++, kind: 'rope', name: '轻绳', L: 2.6, lastTension: 0,
+              a: { type: 'free', x: c.x, y: c.y - 1.6, bodyId: null },
+              b: { type: 'free', x: c.x, y: c.y + 1.0, bodyId: null }
+            };
+          }
           if (ent) {
+            pushBrainUndo();
             brainState.entities.push(ent);
             brainState.selectedId = ent.id;
             saveBrainSnapshot();
@@ -5393,6 +6046,57 @@
         el('btnBrainToggleG').textContent = brainState.g > 0 ? 'g=10' : '无重力';
         updateBrainLint();
       });
+      if (el('btnBrainUndo')) el('btnBrainUndo').addEventListener('click', brainUndo);
+      if (el('btnBrainRedo')) el('btnBrainRedo').addEventListener('click', brainRedo);
+      if (el('btnBrainStep')) el('btnBrainStep').addEventListener('click', stepBrainOneFrame);
+      if (el('chkBrainLargeFont')) {
+        el('chkBrainLargeFont').addEventListener('change', (e) => {
+          brainState.largeFont = e.target.checked;
+          window.__largeCanvasFont = brainState.largeFont;
+          renderBrain();
+        });
+      }
+      if (el('btnExtraStep')) {
+        el('btnExtraStep').addEventListener('click', () => {
+          extraState.playing = false;
+          updateExtraPlayUI();
+          extraState.t += 0.04;
+          renderExtra();
+        });
+      }
+      document.addEventListener('keydown', (e) => {
+        const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+        const inBrain = !el('viewBrain').classList.contains('hidden');
+        const inExtra = !el('viewExtraLab').classList.contains('hidden');
+        const inLab = !el('viewLab').classList.contains('hidden');
+        if (!inBrain && !inExtra && !inLab) return;
+
+        if ((e.ctrlKey || e.metaKey) && inBrain) {
+          const k = e.key.toLowerCase();
+          if (k === 'z' && !e.shiftKey) { e.preventDefault(); brainUndo(); return; }
+          if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); brainRedo(); return; }
+        }
+        if (e.code === 'Space') {
+          e.preventDefault();
+          if (inBrain) el('btnBrainPlay').click();
+          else if (inExtra) el('btnExtraPlay').click();
+          else if (inLab) togglePlay();
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          if (inBrain) stepBrainOneFrame();
+          else if (inExtra) { extraState.playing = false; updateExtraPlayUI(); extraState.t += 0.04; renderExtra(); }
+          else if (inLab) el('btnStepFwd').click();
+        } else if (e.key === 'ArrowLeft' && inLab) {
+          e.preventDefault();
+          el('btnStepBack').click();
+        } else if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey) {
+          e.preventDefault();
+          if (inBrain) el('btnBrainReset').click();
+          else if (inExtra) el('btnExtraRestart').click();
+          else if (inLab) el('btnResetTime').click();
+        }
+      });
       el('btnBrainPlay').addEventListener('click', () => {
         if (!brainState.playing && brainState.t < 0.01) saveBrainSnapshot();
         brainState.playing = !brainState.playing;
@@ -5415,6 +6119,7 @@
       });
       el('btnBrainDemo').addEventListener('click', loadBrainDemo);
       el('btnBrainClear').addEventListener('click', () => {
+        if (brainState.entities.length > 0) pushBrainUndo();
         brainState.playing = false; brainState.t = 0;
         brainState.prevTrails = {}; brainState.ripples = [];
         if (el('btnBrainClearGhost')) el('btnBrainClearGhost').classList.add('hidden');
@@ -5433,6 +6138,7 @@
           else if (copy.kind === 'surface') { copy.x1 += 0.5; copy.y1 += 0.5; copy.x2 += 0.5; copy.y2 += 0.5; }
           else if (copy.kind === 'arc') { copy.cx += 0.6; copy.cy += 0.4; }
           else if (copy.kind === 'field') { copy.x += 0.6; copy.y += 0.6; }
+          pushBrainUndo();
           brainState.entities.push(copy);
           brainState.selectedId = copy.id;
           saveBrainSnapshot(); renderBrainInspector(); updateBrainLint(); renderBrain();
@@ -5440,6 +6146,8 @@
         });
       }
       el('btnBrainDelete').addEventListener('click', () => {
+        if (brainState.selectedId == null) return;
+        pushBrainUndo();
         brainState.entities = brainState.entities.filter(e => e.id !== brainState.selectedId);
         brainState.selectedId = null;
         saveBrainSnapshot(); renderBrainInspector(); updateBrainLint(); renderBrain();
@@ -5482,36 +6190,60 @@
         brainState.drag = null;
         brainState.snapTarget = null;
 
-        // 0. Hit-test arc track center crosshair or arc rim
+        // 0. Hit-test arc angle endpoint handles (a1, a2) only
         for (const arc of [...brainState.entities].reverse().filter(x => x.kind === 'arc')) {
-          const d = Math.hypot(p.x - arc.cx, p.y - arc.cy);
-          if (d < 0.55 || Math.abs(d - arc.R) < 0.28) {
-            brainState.selectedId = arc.id;
-            brainState.drag = { id: arc.id, part: 'arc', ox: arc.cx - p.x, oy: arc.cy - p.y };
-            renderBrainInspector(); renderBrain(); return;
+          const span = arcSpanDeg(arc.a1, arc.a2);
+          if (!brainState.playing && span < 359) {
+            const x1 = arc.cx + Math.cos(arc.a1 * Math.PI / 180) * arc.R, y1 = arc.cy - Math.sin(arc.a1 * Math.PI / 180) * arc.R;
+            const x2 = arc.cx + Math.cos(arc.a2 * Math.PI / 180) * arc.R, y2 = arc.cy - Math.sin(arc.a2 * Math.PI / 180) * arc.R;
+            if (Math.hypot(p.x - x1, p.y - y1) < 0.42) {
+              brainState.selectedId = arc.id;
+              brainState.drag = { id: arc.id, part: 'arcA1' };
+              renderBrainInspector(); renderBrain(); return;
+            }
+            if (Math.hypot(p.x - x2, p.y - y2) < 0.42) {
+              brainState.selectedId = arc.id;
+              brainState.drag = { id: arc.id, part: 'arcA2' };
+              renderBrainInspector(); renderBrain(); return;
+            }
           }
         }
-        // 1. Hit-test BOTH spring endpoint balls first!
-        for (const spRaw of [...brainState.entities].reverse().filter(x => x.kind === 'spring')) {
-          const sp = normalizeSpring(spRaw);
-          const pa = getSpringEndPos(sp.a), pb = getSpringEndPos(sp.b);
-          if (Math.hypot(p.x - pa.x, p.y - pa.y) < 0.38) {
-            brainState.selectedId = sp.id;
-            brainState.drag = { id: sp.id, part: 'spA' };
+        // 1. Hit-test BOTH spring/rope endpoint balls first!
+        for (const lnRaw of [...brainState.entities].reverse().filter(x => x.kind === 'spring' || x.kind === 'rope')) {
+          const ln = lnRaw.kind === 'rope' ? normalizeRope(lnRaw) : normalizeSpring(lnRaw);
+          const pa = getSpringEndPos(ln.a), pb = getSpringEndPos(ln.b);
+          if (Math.hypot(p.x - pa.x, p.y - pa.y) < 0.40) {
+            brainState.selectedId = ln.id;
+            brainState.drag = { id: ln.id, part: 'spA' };
             break;
           }
-          if (Math.hypot(p.x - pb.x, p.y - pb.y) < 0.38) {
-            brainState.selectedId = sp.id;
-            brainState.drag = { id: sp.id, part: 'spB' };
+          if (Math.hypot(p.x - pb.x, p.y - pb.y) < 0.40) {
+            brainState.selectedId = ln.id;
+            brainState.drag = { id: ln.id, part: 'spB' };
             break;
           }
         }
-        // 2. Bodies
+        // 2. Bodies (ball radius or block AABB) — higher priority than arc/tube walls so balls inside tubes are always clickable!
         if (!brainState.drag) {
           for (const b of [...brainState.entities].reverse().filter(x => x.kind === 'body')) {
-            if (Math.hypot(p.x - b.x, p.y - b.y) < Math.max(0.5, b.r + 0.14)) {
+            const hit = bodyShape(b) === 'block'
+              ? (Math.abs(p.x - b.x) <= bodyHalfSize(b).hw + 0.14 && Math.abs(p.y - b.y) <= bodyHalfSize(b).hh + 0.14)
+              : (Math.hypot(p.x - b.x, p.y - b.y) < Math.max(0.5, (b.r || 0.34) + 0.14));
+            if (hit) {
               brainState.selectedId = b.id;
               brainState.drag = { id: b.id, part: 'body', ox: b.x - p.x, oy: b.y - p.y };
+              break;
+            }
+          }
+        }
+        // 2.5 Arc / tube body (center or rim) — checked after bodies
+        if (!brainState.drag) {
+          for (const arc of [...brainState.entities].reverse().filter(x => x.kind === 'arc')) {
+            const d = Math.hypot(p.x - arc.cx, p.y - arc.cy);
+            const rimTol = arc.mode === 'tube' ? Math.max(0.32, (arc.tubeW || 0.74) / 2 + 0.08) : 0.28;
+            if (d < 0.55 || Math.abs(d - arc.R) < rimTol) {
+              brainState.selectedId = arc.id;
+              brainState.drag = { id: arc.id, part: 'arc', ox: arc.cx - p.x, oy: arc.cy - p.y };
               break;
             }
           }
@@ -5540,6 +6272,8 @@
         // 5. Empty space -> Pan camera!
         if (!brainState.drag) {
           brainState.drag = { part: 'pan', startPxX: px.x, startPxY: px.y, startCamX: brainState.cam.x, startCamY: brainState.cam.y };
+        } else {
+          pushBrainUndo();
         }
         e.preventDefault();
         brainCanvas.setPointerCapture(e.pointerId);
@@ -5563,7 +6297,8 @@
 
         if (brainState.drag.part === 'body') {
           let bx = p.x + brainState.drag.ox, by = p.y + brainState.drag.oy;
-          // Gently snap body flush onto nearby track so manual placement stays aligned for 1D collisions
+          const hsEnt = bodyHalfSize(ent);
+          // Gently snap body flush onto nearby track OR top face of another plank/block
           let bestD = 0.34, snapX = bx, snapY = by;
           for (const sf of brainState.entities.filter(it => it.kind === 'surface')) {
             const sdx = sf.x2 - sf.x1, sdy = sf.y2 - sf.y1;
@@ -5573,11 +6308,37 @@
             const cx = sf.x1 + u * sdx, cy = sf.y1 + u * sdy;
             const nxRaw = bx - cx, nyRaw = by - cy;
             const d = Math.hypot(nxRaw, nyRaw);
-            const gap = Math.abs(d - ent.r);
+            const nx = d > 1e-4 ? nxRaw / d : 0, ny = d > 1e-4 ? nyRaw / d : -1;
+            const effR = bodyShape(ent) === 'block' ? (Math.abs(nx) * hsEnt.hw + Math.abs(ny) * hsEnt.hh) : hsEnt.hh;
+            const gap = Math.abs(d - effR);
             if (gap < bestD && d > 1e-4) {
               bestD = gap;
-              snapX = cx + (nxRaw / d) * ent.r;
-              snapY = cy + (nyRaw / d) * ent.r;
+              snapX = cx + nx * effR;
+              snapY = cy + ny * effR;
+            }
+          }
+          for (const ob of brainState.entities.filter(it => it.kind === 'body' && it.id !== ent.id && bodyShape(it) === 'block')) {
+            const hOb = bodyHalfSize(ob);
+            if (Math.abs(bx - ob.x) <= hOb.hw + hsEnt.hw * 0.6) {
+              const targetY = ob.y - hOb.hh - hsEnt.hh;
+              const gapY = Math.abs(by - targetY);
+              if (gapY < bestD) {
+                bestD = gapY;
+                snapX = bx;
+                snapY = targetY;
+              }
+            }
+          }
+          for (const arc of brainState.entities.filter(it => it.kind === 'arc')) {
+            const dx = bx - arc.cx, dy = by - arc.cy;
+            const d = Math.hypot(dx, dy);
+            if (d < 1e-4) continue;
+            const targetR = (arc.mode === 'tube') ? arc.R : ((arc.mode === 'outer') ? arc.R + hsEnt.hh : arc.R - hsEnt.hh);
+            const gapR = Math.abs(d - targetR);
+            if (gapR < Math.max(bestD, arc.mode === 'tube' ? 0.55 : 0.34)) {
+              bestD = gapR;
+              snapX = arc.cx + (dx / d) * targetR;
+              snapY = arc.cy + (dy / d) * targetR;
             }
           }
           ent.x = snapX; ent.y = snapY; ent.trail = [];
@@ -5623,14 +6384,36 @@
           if (brainState.drag.part === 'p1') { ent.x1 = nx; ent.y1 = ny; }
           else { ent.x2 = nx; ent.y2 = ny; }
         } else if (brainState.drag.part === 'spA' || brainState.drag.part === 'spB') {
-          const sp = normalizeSpring(ent);
-          const endCfg = brainState.drag.part === 'spA' ? sp.a : sp.b;
+          const ln = ent.kind === 'rope' ? normalizeRope(ent) : normalizeSpring(ent);
+          const endCfg = brainState.drag.part === 'spA' ? ln.a : ln.b;
           endCfg.type = 'free'; endCfg.bodyId = null;
           endCfg.x = p.x; endCfg.y = p.y;
           brainState.snapTarget = findSnapTarget(p.x, p.y, 'spring_end', ent.id);
-        } else if (brainState.drag.part === 'arc') {
-          ent.cx = p.x + brainState.drag.ox; ent.cy = p.y + brainState.drag.oy;
+        } else if (brainState.drag.part === 'arcA1' || brainState.drag.part === 'arcA2') {
+          let deg = (Math.atan2(-(p.y - ent.cy), p.x - ent.cx) * 180) / Math.PI;
+          if (deg < 0) deg += 360;
+          // Soft snap to Gaokao special angles (±4°)
+          const special = [0, 30, 37, 45, 53, 60, 90, 120, 127, 143, 150, 180, 210, 217, 233, 240, 270, 300, 307, 323, 330, 360];
+          for (const sa of special) {
+            if (Math.abs(deg - sa) <= 4) { deg = sa === 360 ? 0 : sa; break; }
+          }
+          deg = Math.round(deg);
+          if (brainState.drag.part === 'arcA1') ent.a1 = deg;
+          else ent.a2 = deg;
           brainState.snapTarget = null;
+        } else if (brainState.drag.part === 'arc') {
+          let ncx = p.x + brainState.drag.ox, ncy = p.y + brainState.drag.oy;
+          let cSnap = null, bestCd = 0.55;
+          for (const oArc of brainState.entities.filter(it => it.kind === 'arc' && it.id !== ent.id)) {
+            const cd = Math.hypot(ncx - oArc.cx, ncy - oArc.cy);
+            if (cd < bestCd) {
+              bestCd = cd;
+              ncx = oArc.cx; ncy = oArc.cy;
+              cSnap = { kind: 'arc_center', id: oArc.id, x: oArc.cx, y: oArc.cy, label: oArc.name };
+            }
+          }
+          ent.cx = ncx; ent.cy = ncy;
+          brainState.snapTarget = cSnap;
         } else if (brainState.drag.part === 'field') {
           ent.x = p.x + brainState.drag.ox; ent.y = p.y + brainState.drag.oy;
           brainState.snapTarget = null;
@@ -5644,19 +6427,24 @@
           const ent = brainState.entities.find(it => it.id === brainState.drag.id);
           const snap = brainState.snapTarget;
           if (ent && (brainState.drag.part === 'spA' || brainState.drag.part === 'spB')) {
-            const sp = normalizeSpring(ent);
-            const endCfg = brainState.drag.part === 'spA' ? sp.a : sp.b;
+            const isRope = ent.kind === 'rope';
+            const ln = isRope ? normalizeRope(ent) : normalizeSpring(ent);
+            const endCfg = brainState.drag.part === 'spA' ? ln.a : ln.b;
+            const kindLabel = isRope ? '轻绳' : '弹簧';
             if (snap.kind === 'body') {
               endCfg.type = 'body'; endCfg.bodyId = snap.id;
-              showToast(`弹簧端点已连接到「${snap.label}」`);
+              showToast(`${kindLabel}端点已连接到「${snap.label}」`);
             } else {
               endCfg.type = 'free'; endCfg.bodyId = null; endCfg.x = snap.x; endCfg.y = snap.y;
-              showToast(`弹簧端点已吸附到「${snap.label}」端点`);
+              showToast(`${kindLabel}端点已吸附到「${snap.label}」端点`);
             }
           } else if (ent && (brainState.drag.part === 'p1' || brainState.drag.part === 'p2') && snap.kind === 'surface_pt') {
             if (brainState.drag.part === 'p1') { ent.x1 = snap.x; ent.y1 = snap.y; }
             else { ent.x2 = snap.x; ent.y2 = snap.y; }
             showToast(`轨道已无缝拼接到「${snap.label}」`);
+          } else if (ent && brainState.drag.part === 'arc' && snap.kind === 'arc_center') {
+            ent.cx = snap.x; ent.cy = snap.y;
+            showToast('已精准对齐同心圆圆心');
           }
           saveBrainSnapshot();
           renderBrainInspector();

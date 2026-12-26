@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>力学轨迹沙盒 — 高中物理可视化实验 (MVP)</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-  <link rel="stylesheet" href="./src/styles.css" />
+  <link rel="stylesheet" href="src/styles.css" />
 </head>
 <body class="flex flex-col min-h-screen bg-slate-100 overflow-x-hidden overflow-y-auto">
   <!-- ==================== VIEW 1: 首页大厅 (模块分类入口) ==================== -->
@@ -137,6 +137,10 @@
           <span class="text-[11px] text-slate-500">×</span>
         </div>
 
+        <div class="flex items-center gap-1" title="撤销 / 重做 (Ctrl+Z / Ctrl+Y)">
+          <button id="btnBrainUndo" disabled class="text-xs font-bold px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition" title="撤销 (Ctrl+Z)">↶</button>
+          <button id="btnBrainRedo" disabled class="text-xs font-bold px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition" title="重做 (Ctrl+Y)">↷</button>
+        </div>
         <button id="btnBrainShare" class="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100 transition" title="复制当前场景分享链接">分享链接</button>
         <button id="btnBrainDemo" class="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100 transition">复合示例</button>
         <button id="btnBrainClear" class="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-rose-50 hover:text-rose-600 transition">清空</button>
@@ -157,7 +161,8 @@
 
         <div class="space-y-1.5 text-xs">
           <div class="font-semibold text-[10px] text-slate-400 uppercase tracking-wide">物体 (Body)</div>
-          <button type="button" data-add="body" class="brain-add-btn w-full text-left px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:border-blue-300 hover:bg-blue-50/60 transition flex items-center gap-2"><span>🧱</span><span>木块 / 带电小球</span></button>
+          <button type="button" data-add="body" class="brain-add-btn w-full text-left px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:border-blue-300 hover:bg-blue-50/60 transition flex items-center gap-2"><span>●</span><span>带电小球（可调半径）</span></button>
+          <button type="button" data-add="plank" class="brain-add-btn w-full text-left px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:border-amber-300 hover:bg-amber-50/60 transition flex items-center gap-2"><span>▭</span><span>木板 / 滑块（可调宽高）</span></button>
 
           <div class="font-semibold text-[10px] text-slate-400 uppercase tracking-wide pt-1">表面 (Surface)</div>
           <button type="button" data-add="flat" class="brain-add-btn w-full text-left px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:border-slate-400 hover:bg-slate-100 transition flex items-center gap-2"><span>➖</span><span>水平轨道 / 传送带</span></button>
@@ -171,6 +176,7 @@
 
           <div class="font-semibold text-[10px] text-slate-400 uppercase tracking-wide pt-1">连接 (Link)</div>
           <button type="button" data-add="spring" class="brain-add-btn w-full text-left px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:border-teal-300 hover:bg-teal-50/60 transition flex items-center gap-2"><span>🌀</span><span>轻弹簧（绑定物体）</span></button>
+          <button type="button" data-add="rope" class="brain-add-btn w-full text-left px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:border-amber-300 hover:bg-amber-50/60 transition flex items-center gap-2"><span>🧵</span><span>轻绳（可调绳长）</span></button>
         </div>
         <div class="pt-2 border-t border-slate-100 space-y-1.5">
           <div class="font-semibold text-[10px] text-slate-400 uppercase tracking-wide">一键起步模板</div>
@@ -179,6 +185,8 @@
             <button type="button" data-btpl="slope_hit" class="px-2 py-1.5 rounded-lg border border-amber-200 bg-amber-50/70 text-amber-800 hover:bg-amber-100 font-medium transition">斜面撞球</button>
             <button type="button" data-btpl="dual_spring" class="px-2 py-1.5 rounded-lg border border-teal-200 bg-teal-50/70 text-teal-800 hover:bg-teal-100 font-medium transition">双球弹簧</button>
             <button type="button" data-btpl="em_combo" class="px-2 py-1.5 rounded-lg border border-sky-200 bg-sky-50/70 text-sky-800 hover:bg-sky-100 font-medium transition">复合场偏转</button>
+            <button type="button" data-btpl="plank_block" class="px-2 py-1.5 rounded-lg border border-orange-200 bg-orange-50/70 text-orange-800 hover:bg-orange-100 font-medium transition">板块模型</button>
+            <button type="button" data-btpl="pendulum" class="px-2 py-1.5 rounded-lg border border-yellow-200 bg-yellow-50/70 text-yellow-800 hover:bg-yellow-100 font-medium transition">单摆轻绳</button>
           </div>
         </div>
         <div class="text-[11px] text-slate-400 leading-relaxed pt-1 border-t border-slate-100">
@@ -219,6 +227,7 @@
             <span class="inline-flex items-center gap-1"><i class="w-2 h-2 rounded-full bg-rose-600 inline-block"></i>Fe</span>
             <span class="inline-flex items-center gap-1"><i class="w-2 h-2 rounded-full bg-blue-600 inline-block"></i>Fb</span>
             <span class="inline-flex items-center gap-1"><i class="w-2 h-2 rounded-full bg-teal-600 inline-block"></i>Fs</span>
+            <span class="inline-flex items-center gap-1"><i class="w-2 h-2 rounded-full bg-amber-700 inline-block"></i>T</span>
             <span class="inline-flex items-center gap-1"><i class="w-2 h-2 rounded-full bg-sky-500 inline-block"></i>v</span>
           </div>
           <span class="h-3.5 w-px bg-slate-200"></span>
@@ -231,12 +240,18 @@
             <input type="checkbox" id="chkBrainAutoPause" class="rounded text-amber-600 focus:ring-0" />
             <span>临界暂停</span>
           </label>
+          <span class="h-3.5 w-px bg-slate-200"></span>
+          <label class="flex items-center gap-1 text-[11px] font-medium text-indigo-700 cursor-pointer select-none" title="放大画布上的受力标签、数值与状态文字">
+            <input type="checkbox" id="chkBrainLargeFont" class="rounded text-indigo-600 focus:ring-0" />
+            <span>大字</span>
+          </label>
         </div>
 
         <div class="absolute bottom-3 right-3 flex items-center gap-1.5 z-10">
           <button id="btnBrainClearGhost" class="hidden text-xs font-medium px-2 py-1.5 rounded-lg bg-white/95 hover:bg-slate-50 text-slate-500 border border-slate-200 shadow-sm backdrop-blur transition" title="清除上一次运行的灰色对比残影">清残影</button>
-          <button id="btnBrainReset" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-white/95 hover:bg-slate-50 text-slate-700 border border-slate-300 shadow-sm backdrop-blur transition">↺ 复位</button>
-          <button id="btnBrainPlay" class="text-xs font-bold px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shadow-md flex items-center gap-1.5 transition">
+          <button id="btnBrainReset" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-white/95 hover:bg-slate-50 text-slate-700 border border-slate-300 shadow-sm backdrop-blur transition" title="复位 (R)">↺ 复位</button>
+          <button id="btnBrainStep" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-white/95 hover:bg-slate-50 text-indigo-700 border border-indigo-200 shadow-sm backdrop-blur transition" title="单步前进一帧 (→)">+1帧</button>
+          <button id="btnBrainPlay" class="text-xs font-bold px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shadow-md flex items-center gap-1.5 transition" title="播放 / 暂停 (空格)">
             <span id="brainPlayIcon">▶</span>
             <span id="brainPlayLabel">开始运行</span>
           </button>
@@ -814,8 +829,9 @@
           </div>
           <div class="absolute bottom-3 right-3 flex items-center gap-1.5 z-10">
             <button id="btnExtraJumpParams" class="lg:hidden text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-white/95 hover:bg-slate-50 text-indigo-700 border border-indigo-200 shadow-sm backdrop-blur transition">参数 ↓</button>
-            <button id="btnExtraRestart" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-white/95 hover:bg-slate-50 text-slate-700 border border-slate-300 shadow-sm backdrop-blur transition">↺ 重新开始</button>
-            <button id="btnExtraPlay" class="text-xs font-bold px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shadow-md flex items-center gap-1.5 transition">
+            <button id="btnExtraRestart" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-white/95 hover:bg-slate-50 text-slate-700 border border-slate-300 shadow-sm backdrop-blur transition" title="重新开始 (R)">↺ 重新开始</button>
+            <button id="btnExtraStep" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-white/95 hover:bg-slate-50 text-indigo-700 border border-indigo-200 shadow-sm backdrop-blur transition" title="单步前进一帧 (→)">+1帧</button>
+            <button id="btnExtraPlay" class="text-xs font-bold px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shadow-md flex items-center gap-1.5 transition" title="播放 / 暂停 (空格)">
               <span id="extraPlayIcon">⏸</span>
               <span id="extraPlayLabel">暂停</span>
             </button>
@@ -850,6 +866,6 @@
     已提示
   </div>
 
-  <script src="./src/app.js"></script>
+  <script src="src/app.js"></script>
 </body>
 </html>
