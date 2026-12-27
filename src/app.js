@@ -3342,16 +3342,17 @@
           ctx.fillRect(x0 + plateL * scale, topY - 10, 6, (plateD * scale) / 2 - 14);
           ctx.fillRect(x0 + plateL * scale, cy + 14, 6, (plateD * scale) / 2 - 14);
 
-          // RK4 trace for particle in crossed E (downward) & B (into page -> upward Lorentz qv×B)
+          // Trace for particle in crossed E (downward) & B (into page -> Lorentz qv×B)
+          // Canvas coords (+x right, +y down, +z into page): q(v×B) = q(vy·B, -vx·B)
           const dt = 0.008;
           let x = 0, y = 0, vx = p.v0, vy = 0;
-          const trace = [{ x, y }];
+          const trace = [{ x, y, vx, vy }];
           for (let i = 0; i < 400; i++) {
-            const ax = p.qm * (-vy * p.B);
+            const ax = p.qm * (vy * p.B);
             const ay = p.qm * (p.E - vx * p.B); // +y down: E pushes down, vB pushes up
             vx += ax * dt; vy += ay * dt;
             x += vx * dt; y += vy * dt;
-            trace.push({ x, y });
+            trace.push({ x, y, vx, vy });
             if (x > plateL + 1.0 || Math.abs(y) >= plateD / 2) break;
           }
 
@@ -3378,12 +3379,13 @@
             const dT = Math.max(1e-5, Math.hypot(dxT, dyT));
             const tvx = dxT / dT, tvy = dyT / dT;
             const feMag = p.qm * p.E;
-            const fbMag = p.qm * p.v0 * p.B;
+            const vNow = Math.hypot(pt.vx ?? p.v0, pt.vy ?? 0);
+            const fbMag = p.qm * vNow * p.B;
             const fMaxV = Math.max(1e-4, feMag, fbMag);
             const feLen = Math.max(24, (feMag / fMaxV) * 52);
             const fbLen = Math.max(24, (fbMag / fMaxV) * 52);
             drawArrow(ctx, vxPt, vyPt, vxPt, vyPt + feLen, '#e11d48', 2.4, `F电`);
-            drawArrow(ctx, vxPt, vyPt, vxPt - tvy * fbLen, vyPt - tvx * fbLen, '#2563eb', 2.4, `F洛`);
+            drawArrow(ctx, vxPt, vyPt, vxPt + tvy * fbLen, vyPt - tvx * fbLen, '#2563eb', 2.4, `F洛`);
             drawArrow(ctx, vxPt, vyPt, vxPt + tvx * 46, vyPt + tvy * 46, '#0ea5e9', 2, `v`, true);
           }
 
