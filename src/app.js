@@ -4727,6 +4727,8 @@
           for (const b of bodies) {
             plankNMap.set(b.id, { fx: 0, fy: 0 });
             plankFMap.set(b.id, { fx: 0, fy: 0 });
+            b._hadPlankFric = false;
+            b._onPlankNow = false;
           }
           const forces = new Map();
           const flags = new Map();
@@ -4858,9 +4860,9 @@
                     b.vy += jn * ny;
                   }
                 }
-                // Deadband tiny numerical drift when resting with no tangential drive
+                // Deadband tiny numerical drift only when resting with NO tangential drive & NO plank friction
                 const fDriveNow = Math.abs(rec.fx * tx + rec.fy * ty);
-                if (Math.hypot(b.vx, b.vy) < 0.03 && fDriveNow < 0.05 && Math.abs(sf.beltSpeed || 0) < 0.01) {
+                if (!b._hadPlankFric && Math.hypot(b.vx, b.vy) < 0.008 && fDriveNow < 0.05 && Math.abs(sf.beltSpeed || 0) < 0.01) {
                   b.vx = 0; b.vy = 0;
                 }
                 b._curSurfId = sf.id;
@@ -5044,6 +5046,7 @@
                 nRecU.fy -= nVal;
                 if (!lower._onSurfacePrev) nRecL.fy += nVal;
                 upper._onSurfacePrev = true;
+                upper._onPlankNow = true;
                 const muPair = Math.max(0, (lower.mu !== undefined ? lower.mu : (bodyShape(lower) === 'block' ? 0.25 : 0)));
                 if (muPair > 1e-4 && nVal > 0.01) {
                   const vRelX = upper.vx - lower.vx;
@@ -5054,6 +5057,8 @@
                     const sgn = Math.sign(vRelX);
                     upper.vx -= sgn * (jF / mU);
                     lower.vx += sgn * (jF / mL);
+                    upper._hadPlankFric = true;
+                    lower._hadPlankFric = true;
                     const fMag = Math.abs(vRelX) > 0.04 ? (muPair * nVal) : (jF / dt);
                     plankFMap.get(upper.id).fx -= sgn * fMag;
                     plankFMap.get(lower.id).fx += sgn * fMag;
@@ -5126,6 +5131,9 @@
           if (pf && Math.hypot(pf.fx, pf.fy) > 0.05) {
             if (!b.lastForces) b.lastForces = [];
             b.lastForces.push({ name: 'f', fx: pf.fx, fy: pf.fy, color: '#ea580c' });
+          }
+          if (b._onPlankNow && (!b.statusText || b.statusText.includes('自由/抛体') || b.statusText.includes('静止'))) {
+            b.statusText = '木板滑动';
           }
         }
 
