@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>力学轨迹沙盒 — 高中物理可视化实验 (MVP)</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-  <link rel="stylesheet" href="src/styles.css" />
+  <link rel="stylesheet" href="./src/styles.css" />
 </head>
 <body class="flex flex-col min-h-screen bg-slate-100 overflow-x-hidden overflow-y-auto">
   <!-- ==================== VIEW 1: 首页大厅 (模块分类入口) ==================== -->
@@ -107,6 +107,20 @@
         </div>
       </div>
 
+      <!-- Featured Model Plaza (zero-backend static prototype using #brain= URL sharing) -->
+      <div class="space-y-2.5 pt-2">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+          <div class="flex items-center gap-2">
+            <span class="text-sm font-bold text-slate-800">🌟 精选模型广场</span>
+            <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-violet-50 border border-violet-200 text-violet-700">零后端原型 · #brain= 链接共享</span>
+          </div>
+          <span class="text-[11px] text-slate-500">高考经典 / 创新题一键直达脑洞模式，可二次改装并复制链接分享</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5" id="featuredPlazaGrid">
+          <!-- Populated dynamically by JS -->
+        </div>
+      </div>
+
     </div>
   </div>
 
@@ -141,6 +155,7 @@
           <button id="btnBrainUndo" disabled class="text-xs font-bold px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition" title="撤销 (Ctrl+Z)">↶</button>
           <button id="btnBrainRedo" disabled class="text-xs font-bold px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition" title="重做 (Ctrl+Y)">↷</button>
         </div>
+        <button id="btnBrainAiDiag" type="button" class="text-xs font-bold px-2.5 py-1.5 rounded-lg border border-fuchsia-200 bg-gradient-to-r from-violet-50 to-fuchsia-50 text-violet-700 hover:from-violet-100 hover:to-fuchsia-100 transition" title="基于当前物理数据进行诊断与 AI 深度解析">✨ AI诊断</button>
         <button id="btnBrainShare" class="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100 transition" title="复制当前场景分享链接">分享链接</button>
         <button id="btnBrainDemo" class="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100 transition">复合示例</button>
         <button id="btnBrainClear" class="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-rose-50 hover:text-rose-600 transition">清空</button>
@@ -334,6 +349,7 @@
         <span id="refBtnLabel">锁定参照</span>
       </button>
       <button id="btnClearRef" class="hidden text-xs px-2 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-rose-50 hover:text-rose-600 text-slate-500 transition" title="清除参照轨迹">清除</button>
+      <button id="btnLabAiDiag" type="button" class="text-xs font-bold px-2.5 py-1.5 rounded-md border border-fuchsia-200 bg-gradient-to-r from-violet-50 to-fuchsia-50 text-violet-700 hover:from-violet-100 hover:to-fuchsia-100 transition" title="基于当前物理数据进行诊断与 AI 深度解析">✨ AI诊断</button>
       <button id="btnShare" class="text-xs px-2.5 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium transition">分享链接</button>
       <button id="btnTogglePanel" class="text-xs px-2.5 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium transition">隐藏面板</button>
     </div>
@@ -791,6 +807,7 @@
           <input type="number" id="extraSpeedInput" min="0.05" max="5" step="0.05" value="0.5" class="w-12 text-xs font-semibold text-right bg-transparent text-slate-800 outline-none tabular" title="可自定义输入 0.05 ~ 5 倍速" />
           <span class="text-[11px] text-slate-500">×</span>
         </div>
+        <button id="btnExtraAiDiag" type="button" class="text-xs font-bold px-2.5 py-1.5 rounded-md border border-fuchsia-200 bg-gradient-to-r from-violet-50 to-fuchsia-50 text-violet-700 hover:from-violet-100 hover:to-fuchsia-100 transition" title="基于当前物理数据进行诊断与 AI 深度解析">✨ AI诊断</button>
         <button id="btnExtraResetParams" class="text-xs px-2.5 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium transition">重置参数</button>
       </div>
     </header>
@@ -866,6 +883,101 @@
     已提示
   </div>
 
-  <script src="src/app.js"></script>
+  <script src="./src/app.js"></script>
+
+  <!-- ==================== AI 仿真诊断 & 国产大模型配置弹窗 ==================== -->
+  <div id="aiDiagModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-xs p-3 sm:p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden">
+      <!-- Header -->
+      <div class="shrink-0 px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2 bg-gradient-to-r from-violet-50/80 via-white to-fuchsia-50/80">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="text-lg">✨</span>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h3 class="text-sm font-bold text-slate-900">仿真诊断与 AI 解析</h3>
+              <span id="aiDiagModeBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-100 text-violet-700">脑洞模式</span>
+            </div>
+            <div id="aiCfgStatusText" class="text-[11px] text-slate-500 truncate">未配置 Key · 默认提供免 Key 本地定量诊断</div>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="btnToggleAiCfg" type="button" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition">⚙️ AI 设置</button>
+          <button id="btnCloseAiDiag" type="button" class="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-800 text-lg leading-none flex items-center justify-center transition" title="关闭">×</button>
+        </div>
+      </div>
+
+      <!-- Body -->
+      <div class="flex-1 overflow-y-auto p-4 space-y-4">
+        <!-- Collapsible Settings Panel -->
+        <div id="aiCfgPanel" class="hidden rounded-xl border border-violet-200 bg-violet-50/40 p-3.5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="text-xs font-bold text-slate-800">模型接口设置（兼容 OpenAI 格式）</div>
+            <span class="text-[10px] text-slate-500">Key 仅存本地浏览器，不会上传仓库</span>
+          </div>
+          <div class="flex flex-wrap gap-1.5" id="aiPresetBtns">
+            <button type="button" data-ai-preset="deepseek" class="text-[11px] font-semibold px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:border-violet-400 text-slate-700 transition">DeepSeek</button>
+            <button type="button" data-ai-preset="kimi" class="text-[11px] font-semibold px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:border-violet-400 text-slate-700 transition">Kimi (Moonshot)</button>
+            <button type="button" data-ai-preset="qwen" class="text-[11px] font-semibold px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:border-violet-400 text-slate-700 transition">通义千问</button>
+            <button type="button" data-ai-preset="zhipu" class="text-[11px] font-semibold px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:border-violet-400 text-slate-700 transition">智谱 GLM</button>
+            <button type="button" data-ai-preset="custom" class="text-[11px] font-semibold px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:border-violet-400 text-slate-700 transition">自定义</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <label class="block space-y-1">
+              <span class="text-[11px] font-semibold text-slate-600">Base URL</span>
+              <input id="aiBaseUrlInput" type="text" placeholder="https://api.deepseek.com/v1" class="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white outline-none focus:border-violet-400" />
+            </label>
+            <label class="block space-y-1">
+              <span class="text-[11px] font-semibold text-slate-600">模型名称</span>
+              <input id="aiModelInput" type="text" placeholder="deepseek-chat" class="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white outline-none focus:border-violet-400" />
+            </label>
+          </div>
+          <label class="block space-y-1">
+            <span class="text-[11px] font-semibold text-slate-600">API Key</span>
+            <div class="flex gap-1.5">
+              <input id="aiApiKeyInput" type="password" placeholder="sk-..." class="flex-1 text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white outline-none focus:border-violet-400" />
+              <button id="btnAiToggleKeyVis" type="button" class="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 shrink-0">显示</button>
+            </div>
+          </label>
+          <div class="flex items-center justify-end gap-2 pt-0.5">
+            <button id="btnClearAiCfg" type="button" class="text-xs font-medium px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:text-rose-600 text-slate-600 transition">清除 Key</button>
+            <button id="btnSaveAiCfg" type="button" class="text-xs font-bold px-3.5 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white shadow-sm transition">保存配置</button>
+          </div>
+        </div>
+
+        <!-- Layer 1: Zero-Key Local Quantitative Diagnostics -->
+        <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+              <span>📊</span><span>本地定量诊断（免 Key 实时计算）</span>
+            </div>
+            <button id="btnRefreshAiLocal" type="button" class="text-[11px] font-semibold px-2 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 transition">🔄 重新采样</button>
+          </div>
+          <div id="aiLocalDiagBox" class="space-y-2 text-xs text-slate-700 leading-relaxed"></div>
+        </div>
+
+        <!-- Layer 2: API-Enhanced Deep Analysis -->
+        <div class="rounded-xl border border-slate-200 bg-white p-3.5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+              <span>🤖</span><span>AI 深度解析（基于上述真实物理数据）</span>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" data-ai-quick="请结合本次真实仿真数据，用清晰的高中物理语言分析运动过程和临界条件。" class="text-[11px] font-medium px-2 py-1 rounded-lg bg-violet-50 hover:bg-violet-100 border border-violet-200 text-violet-700 transition">分析临界条件</button>
+              <button type="button" data-ai-quick="如果我要在课堂上对比演示，建议接下来把哪个参数调到多少？请给出具体数值和预期现象。" class="text-[11px] font-medium px-2 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-700 transition">调参演示建议</button>
+              <button type="button" data-ai-quick="请根据当前模型和数值，帮我写一段适合高中物理课堂的 1 分钟讲解要点。" class="text-[11px] font-medium px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 transition">课堂讲解要点</button>
+            </div>
+          </div>
+
+          <div class="flex gap-2">
+            <input id="aiQuestionInput" type="text" placeholder="基于当前仿真继续追问（如：为什么刚才脱轨了？需要至少多大初速度？）" class="flex-1 text-xs px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white outline-none focus:border-violet-400 transition" />
+            <button id="btnAskAi" type="button" class="text-xs font-bold px-3.5 py-2 rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:opacity-95 text-white shadow-sm shrink-0 transition">发送解析</button>
+          </div>
+
+          <div id="aiResponseBox" class="hidden rounded-lg border border-slate-200 bg-slate-50/60 p-3 text-xs text-slate-800 leading-relaxed space-y-1.5"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  
 </body>
 </html>

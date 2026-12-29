@@ -2476,7 +2476,7 @@
         },
         em_bfield_circle: {
           cat: 'em', title: '匀强磁场圆周',
-          formula: '洛伦兹力提供向心力：半径 <b>R = mv₀ / (qB)</b>，周期 <b>T = 2πm / (qB)</b>（与速度无关！）。若 <b>R &lt; W</b>，粒子将从左边界原速率反向穿出。',
+          formula: '洛伦兹力提供向心力：半径 <b>R = mv₀ / (qB)</b>，周期 <b>T = 2πm / (qB)</b>（与速度无关！）。<b>图中示意负电荷 (q &lt; 0)</b>，× 磁场中向右入射向下顺时针偏转；若 <b>R &lt; W</b>，粒子将从左边界原速率反向穿出。',
           defaults: { B: 1.2, v0: 4.0, qm: 1.0, W: 5.0, incDeg: 0, dynMode: 0 },
           controls: [
             { key: 'B', label: '磁感应强度 B (T)', min: 0.3, max: 3.0, step: 0.1 },
@@ -2637,6 +2637,173 @@
 
         grid.querySelectorAll('[data-enter-extra]').forEach(btn => {
           btn.addEventListener('click', () => enterExtraModel(btn.dataset.enterExtra));
+        });
+      }
+
+      const FEATURED_PLAZA_MODELS = [
+        {
+          id: 'plaza_tube',
+          tag: '圆周临界',
+          tagCls: 'bg-violet-50 border-violet-200 text-violet-700',
+          icon: '⭕',
+          title: '双壁圆管最高点',
+          desc: '对比单内壁脱轨与双壁管零速通过临界，直观观察支撑力 N 方向翻转。',
+          tpl: 'custom_tube'
+        },
+        {
+          id: 'plaza_plank',
+          tag: '板块模型',
+          tagCls: 'bg-amber-50 border-amber-200 text-amber-700',
+          icon: '🪵',
+          title: '板块共速与相对位移',
+          desc: '观察等大反向滑动摩擦力、滑块减速与木板加速直至共速的完整过程。',
+          tpl: 'plank_block'
+        },
+        {
+          id: 'plaza_pendulum',
+          tag: '轻绳张力',
+          tagCls: 'bg-sky-50 border-sky-200 text-sky-700',
+          icon: '🧵',
+          title: '单摆轻绳张力',
+          desc: '直观呈现摆球最低点最大张力 T 与重力分量的实时向量变化。',
+          tpl: 'pendulum'
+        },
+        {
+          id: 'plaza_slope_e',
+          tag: '斜面电场',
+          tagCls: 'bg-rose-50 border-rose-200 text-rose-700',
+          icon: '⚡',
+          title: '斜面 + 匀强电场',
+          desc: '叠加重力与水平电场力，动态调节 E 观察等效重力方向与滑动临界。',
+          tpl: 'slope_e'
+        },
+        {
+          id: 'plaza_slope_hit',
+          tag: '动量守恒',
+          tagCls: 'bg-indigo-50 border-indigo-200 text-indigo-700',
+          icon: '🎱',
+          title: '斜面撞球动量守恒',
+          desc: '光滑斜面滑下后弹性碰撞目标球，实时核对系统动量 pₓ 与动能分配。',
+          tpl: 'slope_hit'
+        },
+        {
+          id: 'plaza_dual_spring',
+          tag: '弹簧简谐',
+          tagCls: 'bg-emerald-50 border-emerald-200 text-emerald-700',
+          icon: '🌀',
+          title: '双球弹簧简谐',
+          desc: '无重力轻弹簧连接双滑块，体验共速瞬间弹簧弹性势能达到极大值。',
+          tpl: 'dual_spring'
+        },
+        {
+          id: 'plaza_em_combo',
+          tag: '复合场',
+          tagCls: 'bg-fuchsia-50 border-fuchsia-200 text-fuchsia-700',
+          icon: '🧲',
+          title: '复合场先磁后电',
+          desc: '带电粒子先经匀强磁场圆弧偏转，再射入偏转电场做类平抛运动。',
+          tpl: 'em_combo'
+        },
+        {
+          id: 'plaza_force_t',
+          tag: '变力加速',
+          tagCls: 'bg-teal-50 border-teal-200 text-teal-700',
+          icon: '📈',
+          title: '变力 F(t) 脉冲加速',
+          desc: '用表达式 F(t)=8·sin(t) 驱动滑块，实时观察 v-t 与动能曲线演化。',
+          tpl: 'custom_force_t'
+        }
+      ];
+
+      function loadPlazaSceneByKey(tpl) {
+        if (tpl === 'custom_tube') {
+          brainState.playing = false;
+          brainState.t = 0;
+          brainState.events = [];
+          brainState.history = {};
+          brainState.lastEvT = -1;
+          brainState.cam = { x: 0, y: 0, zoom: 1.0 };
+          if (el('brainZoomLabel')) el('brainZoomLabel').textContent = '100%';
+          brainState.g = 10;
+          brainNextId = 1;
+          const arcId = brainNextId++, ballId = brainNextId++;
+          brainState.entities = [
+            { id: arcId, kind: 'arc', mode: 'tube', name: '双壁圆管', cx: 6.6, cy: 3.8, R: 2.0, tubeW: 0.72, a1: 0, a2: 360, mu: 0.0 },
+            { id: ballId, kind: 'body', shape: 'ball', name: '小球 A', x: 6.6, y: 5.8, vx: 6.8, vy: 0, mass: 1.5, massless: false, q: 0, r: 0.34, e: 0.9, color: '#7c3aed', trail: [], statusText: '静止 · 待释放' }
+          ];
+          brainState.selectedId = ballId;
+          el('btnBrainToggleG').textContent = 'g=10';
+          brainState.snapshot = JSON.stringify(brainState.entities);
+          updateBrainPlayUI(); renderBrainInspector(); updateBrainLint(); renderBrain(); renderBrainChart();
+          return;
+        }
+        if (tpl === 'custom_force_t') {
+          brainState.playing = false;
+          brainState.t = 0;
+          brainState.events = [];
+          brainState.history = {};
+          brainState.lastEvT = -1;
+          brainState.cam = { x: 0, y: 0, zoom: 1.0 };
+          if (el('brainZoomLabel')) el('brainZoomLabel').textContent = '100%';
+          brainState.g = 10;
+          brainNextId = 1;
+          const blkId = brainNextId++;
+          brainState.entities = [
+            { id: brainNextId++, kind: 'surface', name: '水平轨道', x1: 0.8, y1: 5.4, x2: 13.0, y2: 5.4, mu: 0.05, beltSpeed: 0 },
+            { id: blkId, kind: 'body', shape: 'block', name: '滑块 A', x: 3.2, y: 5.14, vx: 0, vy: 0, mass: 2, massless: false, q: 0, w: 0.8, h: 0.52, mu: 0.1, e: 0.3, Fext: 0, Fexpr: '8*sin(t)', color: '#0d9488', trail: [], statusText: '静止 · 待释放' }
+          ];
+          brainState.selectedId = blkId;
+          el('btnBrainToggleG').textContent = 'g=10';
+          brainState.snapshot = JSON.stringify(brainState.entities);
+          updateBrainPlayUI(); renderBrainInspector(); updateBrainLint(); renderBrain(); renderBrainChart();
+          return;
+        }
+        loadBrainTemplate(tpl);
+      }
+
+      function renderFeaturedPlazaGrid() {
+        const grid = el('featuredPlazaGrid');
+        if (!grid) return;
+        grid.innerHTML = FEATURED_PLAZA_MODELS.map(item => `
+          <div role="button" tabindex="0" data-plaza-open="${item.tpl}" class="home-card-pop bg-white/90 backdrop-blur rounded-2xl border border-slate-200/80 p-3.5 shadow-sm flex flex-col gap-2 cursor-pointer text-left hover:border-violet-300 transition">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${item.tagCls}">${item.tag}</span>
+              <span class="text-base leading-none">${item.icon}</span>
+            </div>
+            <div class="text-sm font-bold text-slate-900">${item.title}</div>
+            <p class="text-[11px] text-slate-500 leading-relaxed flex-1">${item.desc}</p>
+            <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100">
+              <span class="text-[11px] font-semibold text-violet-600">打开实验 →</span>
+              <button type="button" data-plaza-share="${item.tpl}" class="text-[10px] font-semibold px-2 py-1 rounded-lg bg-slate-50 hover:bg-violet-50 border border-slate-200 hover:border-violet-200 text-slate-600 hover:text-violet-700 transition">复制链接</button>
+            </div>
+          </div>
+        `).join('');
+
+        grid.querySelectorAll('[data-plaza-open]').forEach(card => {
+          card.addEventListener('click', () => {
+            loadPlazaSceneByKey(card.dataset.plazaOpen);
+            showView('brain');
+            const hash = encodeBrainHash();
+            try { history.replaceState(null, '', hash); } catch (e) {}
+            showToast('已载入精选模型（URL 已同步，可直接复制分享）');
+          });
+        });
+        grid.querySelectorAll('[data-plaza-share]').forEach(btn => {
+          btn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            const prevSnapshot = brainState.snapshot;
+            loadPlazaSceneByKey(btn.dataset.plazaShare);
+            const hash = encodeBrainHash();
+            const url = location.href.split('#')[0] + hash;
+            try {
+              await navigator.clipboard.writeText(url);
+              showToast('已复制该模型的 #brain= 分享链接');
+            } catch (err) {
+              try { history.replaceState(null, '', hash); } catch (_) {}
+              showToast('已写入地址栏哈希，请手动复制分享');
+            }
+            if (prevSnapshot) brainState.snapshot = prevSnapshot;
+          });
         });
       }
 
@@ -3213,6 +3380,8 @@
           for (let mx = xStart + 22; mx < xStart + bW - 10; mx += 34) {
             for (let my = 46; my < h - 38; my += 34) ctx.fillText('×', mx, my);
           }
+          ctx.fillStyle = '#475569'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+          ctx.fillText('B × (负电荷 q<0)', xStart + 8, 30);
 
           const incRad = ((p.incDeg || 0) * Math.PI) / 180;
           const dynMode = Math.round(p.dynMode || 0);
@@ -3856,10 +4025,15 @@
           ctx.moveTo(padX, railBot); ctx.lineTo(padX + railW, railBot);
           ctx.stroke();
 
-          const scale = railW / 18;
-          const xShift = Math.max(0, Math.min(x1, x2) - 2);
-          const r1x = padX + 26 + ((x1 - xShift) % 14) * scale;
-          const r2x = Math.min(padX + railW - 18, padX + 26 + ((x2 + 2.6 - xShift) % 14) * scale);
+          const r1Pos = x1;
+          const r2Pos = x2 + 2.6;
+          const minPos = Math.min(r1Pos, r2Pos);
+          const maxPos = Math.max(r1Pos, r2Pos);
+          const visibleSpan = Math.max(16, (maxPos - minPos) + 5);
+          const scale = (railW - 56) / visibleSpan;
+          const xShift = minPos - 1.5;
+          const r1x = padX + 26 + (r1Pos - xShift) * scale;
+          const r2x = padX + 26 + (r2Pos - xShift) * scale;
 
           // Rod 1 (teal) & Rod 2 (indigo)
           ctx.strokeStyle = '#0d9488'; ctx.lineWidth = 7; ctx.lineCap = 'round';
@@ -4003,9 +4177,24 @@
               } else {
                 v1 = 0; v2 = 0;
               }
+            } else {
+              if (Math.abs(v1) > 0.01) a1 = -Math.sign(v1) * p.mu2 * g;
+              else { v1 = 0; a1 = 0; }
+              if (Math.abs(v2) > 0.01) a2 = -Math.sign(v2) * p.mu2 * g;
+              else { v2 = 0; a2 = 0; }
             }
-            if (Math.abs(v2) > 0.01) Q2 += Math.abs(f2Max * v2 * dtSim);
+            if (!fellOff && Math.abs(v2) > 0.01) {
+              Q2 += Math.abs(f2Max * v2 * dtSim);
+            } else if (fellOff) {
+              if (Math.abs(v2) > 0.01) Q2 += Math.abs(p.mu2 * p.m2 * g * v2 * dtSim);
+              if (Math.abs(v1) > 0.01) Q2 += Math.abs(p.mu2 * p.m1 * g * v1 * dtSim);
+            }
+            const pv1 = v1, pv2 = v2;
             v1 += a1 * dtSim; v2 += a2 * dtSim;
+            if (fellOff) {
+              if (pv1 !== 0 && Math.sign(v1) !== Math.sign(pv1)) v1 = 0;
+              if (pv2 !== 0 && Math.sign(v2) !== Math.sign(pv2)) v2 = 0;
+            }
             if (!fellOff && Math.abs(v1 - v2) < 0.015 && syncedAt !== null) { v1 = v2; }
             x1 += v1 * dtSim; x2 += v2 * dtSim;
             if (!fellOff && (x1 - x2) > p.L) { fellOff = true; }
@@ -4014,7 +4203,7 @@
           const relNow = v1 - v2;
           const sliding = !fellOff && Math.abs(relNow) > 0.02;
           const f1Val = sliding ? p.mu1 * p.m1 * g : 0;
-          const f2Val = Math.abs(v2) > 0.02 ? p.mu2 * (p.m1 + p.m2) * g : 0;
+          const f2Val = Math.abs(v2) > 0.02 ? p.mu2 * (fellOff ? p.m2 : (p.m1 + p.m2)) * g : 0;
           const relDist = Math.max(0, x1 - x2);
 
           const scale = Math.min(46, (w - 80) / (p.L + 7));
@@ -4161,6 +4350,7 @@
         lastEvT: -1,
         prevTrails: {},  // bodyId -> [{ x, y }] ghost comparison from previous run
         ripples: [],     // { x, y, r, maxR, alpha, color }
+        welds: [],       // { aId, bId, dx, dy } persistent e=0 sticky bonds
         undoStack: [],
         redoStack: [],
         largeFont: false
@@ -4200,6 +4390,7 @@
         brainState.events = [];
         brainState.history = {};
         brainState.ripples = [];
+        brainState.welds = [];
         brainNextId = Math.max(brainNextId, 1, ...brainState.entities.map(e => (e.id || 0) + 1));
         brainState.snapshot = JSON.stringify(brainState.entities);
         if (el('btnBrainToggleG')) el('btnBrainToggleG').textContent = brainState.g > 0 ? 'g=10' : '无重力';
@@ -4314,6 +4505,7 @@
       function loadBrainTemplate(tpl) {
         brainState.playing = false;
         brainState.t = 0;
+        brainState.welds = [];
         brainState.events = [];
         brainState.history = {};
         brainState.lastEvT = -1;
@@ -4425,7 +4617,7 @@
 
       function saveBrainSnapshot() {
         if (!brainState.playing && brainState.t < 0.01) {
-          brainState.snapshot = JSON.stringify(brainState.entities.map(ent => ent.kind === 'body' ? { ...ent, trail: [] } : ent));
+          brainState.snapshot = JSON.stringify(brainState.entities.map(ent => ent.kind === 'body' ? { ...ent, trail: [], _arcState: {} } : ent));
         }
       }
 
@@ -4506,6 +4698,74 @@
             const icon = i.level === 'err' ? '●' : i.level === 'warn' ? '▲' : 'ℹ';
             return `<div class="${cls} flex items-center gap-1.5"><span>${icon}</span><span>${i.text}</span></div>`;
           }).join('');
+        }
+      }
+
+      function areBodiesWelded(aId, bId) {
+        if (!brainState.welds || brainState.welds.length === 0) return false;
+        return brainState.welds.some(w => (w.aId === aId && w.bId === bId) || (w.aId === bId && w.bId === aId));
+      }
+
+      function addBrainWeld(a, b, dx, dy) {
+        if (!brainState.welds) brainState.welds = [];
+        if (areBodiesWelded(a.id, b.id)) return;
+        brainState.welds.push({ aId: a.id, bId: b.id, dx, dy });
+        const mxC = (a.x + b.x) / 2, myC = (a.y + b.y) / 2;
+        recordBrainEvent(mxC, myC, `${a.name} 与 ${b.name} 粘连共速`, '#e11d48');
+      }
+
+      function enforceBrainWelds(bodies) {
+        const welds = brainState.welds;
+        if (!welds || welds.length === 0) return;
+        const byId = new Map(bodies.map(b => [b.id, b]));
+        // Build connected components via BFS
+        const adj = new Map();
+        for (const w of welds) {
+          if (!byId.has(w.aId) || !byId.has(w.bId)) continue;
+          if (!adj.has(w.aId)) adj.set(w.aId, []);
+          if (!adj.has(w.bId)) adj.set(w.bId, []);
+          adj.get(w.aId).push({ to: w.bId, dx: w.dx, dy: w.dy });
+          adj.get(w.bId).push({ to: w.aId, dx: -w.dx, dy: -w.dy });
+        }
+        const visited = new Set();
+        for (const startId of adj.keys()) {
+          if (visited.has(startId)) continue;
+          const relPos = new Map();
+          relPos.set(startId, { ox: 0, oy: 0 });
+          const queue = [startId];
+          visited.add(startId);
+          while (queue.length > 0) {
+            const u = queue.shift();
+            const base = relPos.get(u);
+            for (const edge of adj.get(u) || []) {
+              if (!visited.has(edge.to)) {
+                visited.add(edge.to);
+                relPos.set(edge.to, { ox: base.ox + edge.dx, oy: base.oy + edge.dy });
+                queue.push(edge.to);
+              }
+            }
+          }
+          // Compute momentum-conserved COM velocity and anchor position
+          let mSum = 0, vxSum = 0, vySum = 0, axSum = 0, aySum = 0;
+          for (const [id, rp] of relPos.entries()) {
+            const bd = byId.get(id);
+            const m = bd.massless ? 0.08 : Math.max(0.05, bd.mass);
+            mSum += m;
+            vxSum += m * bd.vx;
+            vySum += m * bd.vy;
+            axSum += m * (bd.x - rp.ox);
+            aySum += m * (bd.y - rp.oy);
+          }
+          if (mSum <= 1e-6) continue;
+          const vxG = vxSum / mSum, vyG = vySum / mSum;
+          const anchorX = axSum / mSum, anchorY = aySum / mSum;
+          for (const [id, rp] of relPos.entries()) {
+            const bd = byId.get(id);
+            bd.vx = vxG;
+            bd.vy = vyG;
+            bd.x = anchorX + rp.ox;
+            bd.y = anchorY + rp.oy;
+          }
         }
       }
 
@@ -4723,11 +4983,11 @@
         const plankNMap = new Map();
         const plankFMap = new Map();
 
+        for (const b of bodies) b._hadPlankFric = false;
         for (let st = 0; st < subSteps; st++) {
           for (const b of bodies) {
             plankNMap.set(b.id, { fx: 0, fy: 0 });
             plankFMap.set(b.id, { fx: 0, fy: 0 });
-            b._hadPlankFric = false;
             b._onPlankNow = false;
           }
           const forces = new Map();
@@ -4886,14 +5146,21 @@
             }
 
             // Circular Arc Track: inner (单内壁) / outer (单外壁/拱桥) / tube (双壁细圆管)
+            if (brainState.t <= dt * 2) { b._arcState = {}; }
             for (const arc of brainState.entities.filter(e => e.kind === 'arc')) {
               const mode = arc.mode || 'inner';
               const dx = b.x - arc.cx, dy = b.y - arc.cy;
               const d = Math.hypot(dx, dy);
               if (d < 1e-4) continue;
-              let deg = (Math.atan2(-dy, dx) * 180) / Math.PI;
+              const angRad = Math.atan2(-dy, dx);
+              let deg = (angRad * 180) / Math.PI;
               if (deg < 0) deg += 360;
               if (!isAngleInArc(deg, arc.a1, arc.a2)) continue;
+              if (arc.exitAfterOneTurn) {
+                if (!b._arcState) b._arcState = {};
+                const aSt = b._arcState[arc.id];
+                if (aSt && aSt.exited) continue;
+              }
               const br = bodyHalfSize(b).hh;
               const ux = dx / d, uy = dy / d; // radially outward
 
@@ -4950,7 +5217,8 @@
               } else if (mode === 'outer') {
                 // Single convex outer wall (e.g. arch bridge / inner ring exterior)
                 const minR = arc.R + br;
-                if (d <= minR && d >= arc.R - 0.55) {
+                const outerBand = b._lastSurfId === arc.id ? Math.max(0.18, br * 0.6) : Math.max(0.14, br * 0.45);
+                if (d <= minR && d >= arc.R - outerBand) {
                   fl.onSurface = true;
                   const nx = ux, ny = uy;
                   b.x = arc.cx + ux * minR;
@@ -4971,7 +5239,14 @@
               } else {
                 // Default: single concave inner wall
                 const maxR = arc.R - br;
-                if (d >= maxR && d <= arc.R + 0.55) {
+                const vRadNow = b.vx * ux + b.vy * uy;
+                const ridingThisArc = b._lastSurfId === arc.id;
+                // A concave inner wall can only catch a ball moving OUTWARD (vRad >= 0).
+                // Ignore balls approaching from outside (vRad < 0) so horizontal entry at the
+                // bottom tangent point (cx, cy+R) rolls straight to x=cx before climbing smoothly!
+                if (!ridingThisArc && vRadNow < 0) continue;
+                const innerOuterTol = ridingThisArc ? Math.max(0.25, br * 0.7) : Math.max(0.06, br * 0.2);
+                if (d >= maxR && d <= arc.R + innerOuterTol) {
                   fl.onSurface = true;
                   const nx = -ux, ny = -uy;
                   b.x = arc.cx + ux * maxR;
@@ -4988,6 +5263,30 @@
                     b.vx += dv * tx; b.vy += dv * ty;
                   }
                   b._curSurfId = arc.id;
+                }
+              }
+              // Track cumulative angular sweep when exitAfterOneTurn is enabled
+              if (arc.exitAfterOneTurn && b._curSurfId === arc.id && arcSpanDeg(arc.a1, arc.a2) >= 350) {
+                if (!b._arcState) b._arcState = {};
+                let aSt = b._arcState[arc.id];
+                if (!aSt) { aSt = { prevAng: angRad, accum: 0, exited: false }; b._arcState[arc.id] = aSt; }
+                let dAng = angRad - aSt.prevAng;
+                while (dAng > Math.PI) dAng -= 2 * Math.PI;
+                while (dAng < -Math.PI) dAng += 2 * Math.PI;
+                aSt.accum += dAng;
+                aSt.prevAng = angRad;
+                // Trigger clean tangential exit once ~1 full turn completes near bottom tangent
+                const nearBottom = dy > arc.R * 0.55 && Math.abs(dx) <= Math.max(0.55, br * 1.6);
+                if (!aSt.exited && Math.abs(aSt.accum) >= (335 * Math.PI) / 180 && nearBottom) {
+                  aSt.exited = true;
+                  b._curSurfId = null;
+                  b._lastSurfId = null;
+                  // Keep purely horizontal tangential speed if near bottom
+                  const spdExit = Math.hypot(b.vx, b.vy);
+                  b.vx = (aSt.accum >= 0 ? 1 : -1) * spdExit;
+                  b.vy = 0;
+                  b.y = arc.cy + arc.R - br;
+                  recordBrainEvent(b.x, b.y, `${b.name} 绕满一圈，切向出轨`, '#0d9488');
                 }
               }
             }
@@ -5011,6 +5310,7 @@
               b.statusText = tags.join(' + ');
             }
           }
+          enforceBrainWelds(bodies);
 
           // Block-on-plank vertical stacking + equal-and-opposite friction inside substep
           for (let i = 0; i < bodies.length; i++) {
@@ -5122,6 +5422,7 @@
             rp.lastTension = 0;
           }
         }
+        enforceBrainWelds(bodies);
         for (const b of bodies) {
           const pn = plankNMap.get(b.id), pf = plankFMap.get(b.id);
           if (pn && Math.hypot(pn.fx, pn.fy) > 0.05) {
@@ -5141,6 +5442,7 @@
         for (let i = 0; i < bodies.length; i++) {
           for (let j = i + 1; j < bodies.length; j++) {
             const a = bodies[i], b = bodies[j];
+            if (areBodiesWelded(a.id, b.id)) continue;
             const isBlockPair = bodyShape(a) === 'block' || bodyShape(b) === 'block';
             if (isBlockPair) {
               const ha = bodyHalfSize(a), hb = bodyHalfSize(b);
@@ -5156,13 +5458,20 @@
                 b.x += nx * ox * ((1 / mb) / invSum);
                 const velAlongN = (b.vx - a.vx) * nx;
                 if (velAlongN < 0) {
-                  const eRest = 0.5 * ((a.e ?? 0.7) + (b.e ?? 0.7));
+                  const eA = a.e ?? 0.7, eB = b.e ?? 0.7;
+                  const eRest = 0.5 * (eA + eB);
                   const jImp = (-(1 + eRest) * velAlongN) / invSum;
                   a.vx -= (jImp / ma) * nx;
                   b.vx += (jImp / mb) * nx;
                   const mxC = (a.x + b.x) / 2, myC = (a.y + b.y) / 2;
                   brainState.ripples.push({ x: mxC, y: myC, r: 0.18, maxR: 1.15, alpha: 0.9, color: '#e11d48' });
-                  recordBrainEvent(mxC, myC, '碰撞', '#e11d48');
+                  if (eA <= 0.01 && eB <= 0.01) {
+                    const exactDx = nx * (ha.hw + hb.hw);
+                    addBrainWeld(a, b, exactDx, b.y - a.y);
+                    enforceBrainWelds(bodies);
+                  } else {
+                    recordBrainEvent(mxC, myC, '碰撞', '#e11d48');
+                  }
                 }
               }
               continue;
@@ -5185,7 +5494,8 @@
               const rvx = b.vx - a.vx, rvy = b.vy - a.vy;
               const velAlongN = rvx * nx + rvy * ny;
               if (velAlongN < 0) {
-                const eRest = 0.5 * ((a.e ?? 0.85) + (b.e ?? 0.85));
+                const eA = a.e ?? 0.85, eB = b.e ?? 0.85;
+                const eRest = 0.5 * (eA + eB);
                 const jImp = (-(1 + eRest) * velAlongN) / invSum;
                 a.vx -= (jImp / ma) * nx;
                 a.vy -= (jImp / ma) * ny;
@@ -5193,7 +5503,12 @@
                 b.vy += (jImp / mb) * ny;
                 const mxC = (a.x + b.x) / 2, myC = (a.y + b.y) / 2;
                 brainState.ripples.push({ x: mxC, y: myC, r: 0.18, maxR: 1.15, alpha: 0.9, color: '#e11d48' });
-                recordBrainEvent(mxC, myC, '碰撞', '#e11d48');
+                if (eA <= 0.01 && eB <= 0.01) {
+                  addBrainWeld(a, b, nx * minD, ny * minD);
+                  enforceBrainWelds(bodies);
+                } else {
+                  recordBrainEvent(mxC, myC, '碰撞', '#e11d48');
+                }
               }
             }
           }
@@ -5545,6 +5860,24 @@
         }
 
         // 3.6 Collision Ripple Rings
+        for (const w of brainState.welds || []) {
+          const ba = brainState.entities.find(x => x.id === w.aId);
+          const bb = brainState.entities.find(x => x.id === w.bId);
+          if (!ba || !bb) continue;
+          const pa = bWorldToPx(ba.x, ba.y), pb = bWorldToPx(bb.x, bb.y);
+          const mx = (pa.x + pb.x) / 2, my = (pa.y + pb.y) / 2;
+          ctx.save();
+          ctx.strokeStyle = '#e11d48';
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y);
+          ctx.stroke();
+          ctx.fillStyle = '#e11d48';
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.arc(mx, my, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.restore();
+        }
         for (const rp of brainState.ripples || []) {
           const rpx = bWorldToPx(rp.x, rp.y);
           ctx.save();
@@ -5826,8 +6159,12 @@
               <button type="button" id="btnArcFitBall" class="flex-1 text-[10px] font-semibold py-1 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition">管径贴合球径</button>
               <button type="button" id="btnArcPutBall" class="flex-1 text-[10px] font-semibold py-1 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition">把球放入管内</button>
             </div>` : '') +
-            `<div class="text-[10px] text-indigo-700 bg-indigo-50/70 px-2 py-1 rounded border border-indigo-100">
-              ${mode === 'tube' ? '细圆管模型：小球在管壁内运动不穿模，最高点 v=0 也不脱离。' : `当前圆心角跨度：<b>${span}°</b>（拖动圆心靠近其他圆可自动对齐同心圆）`}
+            `<div class="grid grid-cols-2 gap-1">
+              <button type="button" data-arc-exit="0" class="text-[10px] font-semibold py-1 rounded border transition ${!ent.exitAfterOneTurn ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">🔁 持续绕圈</button>
+              <button type="button" data-arc-exit="1" class="text-[10px] font-semibold py-1 rounded border transition ${ent.exitAfterOneTurn ? 'bg-teal-600 text-white border-teal-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-teal-50'}">↪️ 绕一圈出轨</button>
+            </div>
+            <div class="text-[10px] text-indigo-700 bg-indigo-50/70 px-2 py-1 rounded border border-indigo-100">
+              ${ent.exitAfterOneTurn ? '过山车模式：绕满一圈回到底端切点时自动切向释放，不影响其他圆环。' : (mode === 'tube' ? '细圆管模型：小球在管壁内运动不穿模，最高点 v=0 也不脱离。' : `当前圆心角跨度：<b>${span}°</b>（拖动圆心或切点可磁吸对齐）`)}
             </div>
             <div class="flex flex-wrap gap-1 pt-1">
               <button type="button" data-arc-preset="37" class="text-[10px] px-2 py-1 rounded bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100">37° 弧</button>
@@ -5843,10 +6180,13 @@
         } else if (ent.kind === 'spring') {
           const sp = normalizeSpring(ent);
           const lbl = (e) => e.type === 'body' ? (brainState.entities.find(x => x.id === e.bodyId)?.name || '物体') : '自由/固定端';
-          html += row('劲度系数 k', 'k', sp.k, 5) + row('原长 L₀ (m)', 'l0', sp.l0, 0.2) +
-            `<div class="text-[11px] bg-teal-50/70 text-teal-900 p-2 rounded-lg border border-teal-100 leading-relaxed">
+          const pa = getSpringEndPos(sp.a), pb = getSpringEndPos(sp.b);
+          const curD = Math.hypot(pb.x - pa.x, pb.y - pa.y);
+          html += row('劲度系数 k', 'k', sp.k, 5) + row('原长 L₀ (m)', 'l0', Number(sp.l0.toFixed(2)), 0.2) +
+            `<button type="button" id="btnSpringFitLen" class="w-full text-[11px] font-medium py-1 rounded bg-teal-50 text-teal-800 border border-teal-200 hover:bg-teal-100 transition">按当前距离设为原长 (${curD.toFixed(2)}m · F弹=0)</button>
+            <div class="text-[11px] bg-teal-50/70 text-teal-900 p-2 rounded-lg border border-teal-100 leading-relaxed">
               A 端：<b>${lbl(sp.a)}</b><br/>B 端：<b>${lbl(sp.b)}</b><br/>
-              <span class="text-[10px] text-teal-700">直接拖动任意一端的圆点靠近物体即可吸附连接！</span>
+              <span class="text-[10px] text-teal-700">拖端点可拆开/吸附；拖弹簧中间段可带着两端物体整体平移！</span>
             </div>`;
         } else if (ent.kind === 'rope') {
           const rp = normalizeRope(ent);
@@ -5884,6 +6224,16 @@
             saveBrainSnapshot(); renderBrainInspector(); renderBrain();
           });
         }
+        const fitSpringBtn = el('btnSpringFitLen');
+        if (fitSpringBtn && ent.kind === 'spring') {
+          fitSpringBtn.addEventListener('click', () => {
+            pushBrainUndo();
+            const pa = getSpringEndPos(ent.a), pb = getSpringEndPos(ent.b);
+            ent.l0 = Math.max(0.2, Number(Math.hypot(pb.x - pa.x, pb.y - pa.y).toFixed(2)));
+            saveBrainSnapshot(); renderBrainInspector(); renderBrain();
+            showToast(`弹簧原长已设为 ${ent.l0.toFixed(2)}m（当前弹力 F弹 = 0）`);
+          });
+        }
 
         const fexprInp = el('inpBrainFexpr');
         if (fexprInp) {
@@ -5897,6 +6247,14 @@
             ent.Fexpr = btn.dataset.fexpr;
             if (ent.Fexpr && !(ent.Fext > 0)) ent.Fext = 0;
             saveBrainSnapshot(); renderBrainInspector(); renderBrain();
+          });
+        });
+        box.querySelectorAll('[data-arc-exit]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            pushBrainUndo();
+            ent.exitAfterOneTurn = btn.dataset.arcExit === '1';
+            saveBrainSnapshot(); renderBrainInspector(); renderBrain();
+            showToast(ent.exitAfterOneTurn ? '已切换为「绕一圈自动出轨」模式' : '已切换为「持续绕圈」模式');
           });
         });
         box.querySelectorAll('[data-arc-mode]').forEach(btn => {
@@ -6123,7 +6481,7 @@
         }
         brainState.playing = false;
         brainState.t = 0;
-        brainState.events = []; brainState.history = {}; brainState.ripples = []; brainState.lastEvT = -1;
+        brainState.events = []; brainState.history = {}; brainState.ripples = []; brainState.welds = []; brainState.lastEvT = -1;
         if (brainState.snapshot) brainState.entities = JSON.parse(brainState.snapshot);
         updateBrainPlayUI(); renderBrainInspector(); updateBrainLint(); renderBrain(); renderBrainChart();
       });
@@ -6131,7 +6489,7 @@
       el('btnBrainClear').addEventListener('click', () => {
         if (brainState.entities.length > 0) pushBrainUndo();
         brainState.playing = false; brainState.t = 0;
-        brainState.prevTrails = {}; brainState.ripples = [];
+        brainState.prevTrails = {}; brainState.ripples = []; brainState.welds = [];
         if (el('btnBrainClearGhost')) el('btnBrainClearGhost').classList.add('hidden');
         brainState.entities = []; brainState.selectedId = null;
         brainState.snapshot = '[]';
@@ -6185,6 +6543,26 @@
             if (d1 < bestD) { bestD = d1; best = { kind: 'surface_pt', id: sf.id, part: 'p1', x: sf.x1, y: sf.y1, label: sf.name }; }
             const d2 = Math.hypot(wx - sf.x2, wy - sf.y2);
             if (d2 < bestD) { bestD = d2; best = { kind: 'surface_pt', id: sf.id, part: 'p2', x: sf.x2, y: sf.y2, label: sf.name }; }
+          }
+          // Also snap to circular arc endpoints (a1/a2) and cardinal tangent points (bottom/top/left/right)
+          for (const arc of brainState.entities.filter(e => e.kind === 'arc' && e.id !== ignoreId)) {
+            const span = arcSpanDeg(arc.a1, arc.a2);
+            const pts = [
+              { x: arc.cx, y: arc.cy + arc.R, label: `${arc.name}底端切点` },
+              { x: arc.cx, y: arc.cy - arc.R, label: `${arc.name}最高点` },
+              { x: arc.cx - arc.R, y: arc.cy, label: `${arc.name}左切点` },
+              { x: arc.cx + arc.R, y: arc.cy, label: `${arc.name}右切点` }
+            ];
+            if (span < 359) {
+              pts.push(
+                { x: arc.cx + Math.cos(arc.a1 * Math.PI / 180) * arc.R, y: arc.cy - Math.sin(arc.a1 * Math.PI / 180) * arc.R, label: `${arc.name}端点` },
+                { x: arc.cx + Math.cos(arc.a2 * Math.PI / 180) * arc.R, y: arc.cy - Math.sin(arc.a2 * Math.PI / 180) * arc.R, label: `${arc.name}端点` }
+              );
+            }
+            for (const pt of pts) {
+              const da = Math.hypot(wx - pt.x, wy - pt.y);
+              if (da < bestD) { bestD = da; best = { kind: 'arc_pt', id: arc.id, x: pt.x, y: pt.y, label: pt.label }; }
+            }
           }
         }
         return best;
@@ -6258,7 +6636,57 @@
             }
           }
         }
-        // 3. Surface endpoints
+        const distToSeg = (px, py, x1, y1, x2, y2) => {
+          const vx = x2 - x1, vy = y2 - y1;
+          const len2 = vx * vx + vy * vy;
+          if (len2 < 1e-6) return Math.hypot(px - x1, py - y1);
+          const t = Math.max(0, Math.min(1, ((px - x1) * vx + (py - y1) * vy) / len2));
+          return Math.hypot(px - (x1 + t * vx), py - (y1 + t * vy));
+        };
+        // 2.6 Spring / rope middle segment -> drag whole connected assembly rigidly!
+        if (!brainState.drag) {
+          for (const lnRaw of [...brainState.entities].reverse().filter(x => x.kind === 'spring' || x.kind === 'rope')) {
+            const ln = lnRaw.kind === 'rope' ? normalizeRope(lnRaw) : normalizeSpring(lnRaw);
+            const pa = getSpringEndPos(ln.a), pb = getSpringEndPos(ln.b);
+            if (distToSeg(p.x, p.y, pa.x, pa.y, pb.x, pb.y) < 0.32) {
+              brainState.selectedId = ln.id;
+              // Collect connected bodies & free endpoints via BFS over springs/ropes/welds
+              const bodyIds = new Set();
+              const freeEnds = [];
+              const addFree = (ec) => { if (ec && ec.type !== 'body') freeEnds.push({ ref: ec, x: ec.x, y: ec.y }); };
+              const qBodies = [];
+              const pushBody = (bid) => { if (bid && !bodyIds.has(bid)) { bodyIds.add(bid); qBodies.push(bid); } };
+              if (ln.a.type === 'body') pushBody(ln.a.bodyId); else addFree(ln.a);
+              if (ln.b.type === 'body') pushBody(ln.b.bodyId); else addFree(ln.b);
+              const visitedLinks = new Set([ln.id]);
+              while (qBodies.length > 0) {
+                const curId = qBodies.shift();
+                for (const other of brainState.entities) {
+                  if ((other.kind === 'spring' || other.kind === 'rope') && !visitedLinks.has(other.id)) {
+                    const oln = other.kind === 'rope' ? normalizeRope(other) : normalizeSpring(other);
+                    if ((oln.a.type === 'body' && oln.a.bodyId === curId) || (oln.b.type === 'body' && oln.b.bodyId === curId)) {
+                      visitedLinks.add(other.id);
+                      if (oln.a.type === 'body') pushBody(oln.a.bodyId); else addFree(oln.a);
+                      if (oln.b.type === 'body') pushBody(oln.b.bodyId); else addFree(oln.b);
+                    }
+                  }
+                }
+                for (const w of brainState.welds || []) {
+                  if (w.aId === curId) pushBody(w.bId);
+                  if (w.bId === curId) pushBody(w.aId);
+                }
+              }
+              const bodySnaps = [];
+              for (const bid of bodyIds) {
+                const bObj = brainState.entities.find(x => x.id === bid);
+                if (bObj) bodySnaps.push({ ref: bObj, x: bObj.x, y: bObj.y });
+              }
+              brainState.drag = { id: ln.id, part: 'link_group', startPx: p.x, startPy: p.y, bodySnaps, freeEnds };
+              break;
+            }
+          }
+        }
+        // 3. Surface endpoints (resize/rotate/snap) & segment body (translate rigidly)
         if (!brainState.drag) {
           for (const sf of [...brainState.entities].reverse().filter(x => x.kind === 'surface')) {
             if (Math.hypot(p.x - sf.x1, p.y - sf.y1) < 0.38) {
@@ -6266,6 +6694,11 @@
             }
             if (Math.hypot(p.x - sf.x2, p.y - sf.y2) < 0.38) {
               brainState.selectedId = sf.id; brainState.drag = { id: sf.id, part: 'p2' }; break;
+            }
+            if (distToSeg(p.x, p.y, sf.x1, sf.y1, sf.x2, sf.y2) < 0.30) {
+              brainState.selectedId = sf.id;
+              brainState.drag = { id: sf.id, part: 'surface_body', startPx: p.x, startPy: p.y, x1: sf.x1, y1: sf.y1, x2: sf.x2, y2: sf.y2 };
+              break;
             }
           }
         }
@@ -6391,6 +6824,7 @@
               }
             }
           }
+          if (snap) { nx = snap.x; ny = snap.y; }
           if (brainState.drag.part === 'p1') { ent.x1 = nx; ent.y1 = ny; }
           else { ent.x2 = nx; ent.y2 = ny; }
         } else if (brainState.drag.part === 'spA' || brainState.drag.part === 'spB') {
@@ -6422,8 +6856,52 @@
               cSnap = { kind: 'arc_center', id: oArc.id, x: oArc.cx, y: oArc.cy, label: oArc.name };
             }
           }
+          if (!cSnap) {
+            const cardOffsets = [
+              { ox: 0, oy: ent.R, label: '底端切点' },
+              { ox: 0, oy: -ent.R, label: '顶端切点' },
+              { ox: -ent.R, oy: 0, label: '左切点' },
+              { ox: ent.R, oy: 0, label: '右切点' }
+            ];
+            let bestTd = 0.52;
+            for (const sf of brainState.entities.filter(it => it.kind === 'surface')) {
+              const sPts = [{ x: sf.x1, y: sf.y1 }, { x: sf.x2, y: sf.y2 }];
+              for (const sp of sPts) {
+                for (const co of cardOffsets) {
+                  const tx = ncx + co.ox, ty = ncy + co.oy;
+                  const td = Math.hypot(tx - sp.x, ty - sp.y);
+                  if (td < bestTd) {
+                    bestTd = td;
+                    ncx = sp.x - co.ox; ncy = sp.y - co.oy;
+                    cSnap = { kind: 'arc_tangent', x: sp.x, y: sp.y, cx: ncx, cy: ncy, label: `${sf.name}端点 ↔ ${co.label}` };
+                  }
+                }
+              }
+            }
+          }
           ent.cx = ncx; ent.cy = ncy;
           brainState.snapTarget = cSnap;
+        } else if (brainState.drag.part === 'surface_body') {
+          const dx = p.x - brainState.drag.startPx;
+          const dy = p.y - brainState.drag.startPy;
+          ent.x1 = brainState.drag.x1 + dx;
+          ent.y1 = brainState.drag.y1 + dy;
+          ent.x2 = brainState.drag.x2 + dx;
+          ent.y2 = brainState.drag.y2 + dy;
+          brainState.snapTarget = null;
+          brainState.angleSnapLabel = null;
+        } else if (brainState.drag.part === 'link_group') {
+          const dx = p.x - brainState.drag.startPx;
+          const dy = p.y - brainState.drag.startPy;
+          for (const bs of brainState.drag.bodySnaps || []) {
+            bs.ref.x = bs.x + dx;
+            bs.ref.y = bs.y + dy;
+          }
+          for (const fe of brainState.drag.freeEnds || []) {
+            fe.ref.x = fe.x + dx;
+            fe.ref.y = fe.y + dy;
+          }
+          brainState.snapTarget = null;
         } else if (brainState.drag.part === 'field') {
           ent.x = p.x + brainState.drag.ox; ent.y = p.y + brainState.drag.oy;
           brainState.snapTarget = null;
@@ -6448,13 +6926,16 @@
               endCfg.type = 'free'; endCfg.bodyId = null; endCfg.x = snap.x; endCfg.y = snap.y;
               showToast(`${kindLabel}端点已吸附到「${snap.label}」端点`);
             }
-          } else if (ent && (brainState.drag.part === 'p1' || brainState.drag.part === 'p2') && snap.kind === 'surface_pt') {
+          } else if (ent && (brainState.drag.part === 'p1' || brainState.drag.part === 'p2') && (snap.kind === 'surface_pt' || snap.kind === 'arc_pt')) {
             if (brainState.drag.part === 'p1') { ent.x1 = snap.x; ent.y1 = snap.y; }
             else { ent.x2 = snap.x; ent.y2 = snap.y; }
             showToast(`轨道已无缝拼接到「${snap.label}」`);
           } else if (ent && brainState.drag.part === 'arc' && snap.kind === 'arc_center') {
             ent.cx = snap.x; ent.cy = snap.y;
             showToast('已精准对齐同心圆圆心');
+          } else if (ent && brainState.drag.part === 'arc' && snap.kind === 'arc_tangent') {
+            ent.cx = snap.cx; ent.cy = snap.cy;
+            showToast(`圆环已相切吸附：${snap.label}`);
           }
           saveBrainSnapshot();
           renderBrainInspector();
@@ -6497,10 +6978,31 @@
         if (!el('viewBrain').classList.contains('hidden')) renderBrain();
       });
 
+      window.__getBrainDiagSnapshot = () => {
+        const bodies = brainState.entities.filter(e => e.kind === 'body');
+        const arcs = brainState.entities.filter(e => e.kind === 'arc');
+        const surfaces = brainState.entities.filter(e => e.kind === 'surface');
+        const springs = brainState.entities.filter(e => e.kind === 'spring');
+        const ropes = brainState.entities.filter(e => e.kind === 'rope');
+        const fields = brainState.entities.filter(e => e.kind === 'field');
+        return {
+          t: brainState.t,
+          g: brainState.g,
+          events: (brainState.events || []).slice(-6),
+          bodies: bodies.map(b => ({ id: b.id, name: b.name, shape: b.shape || 'ball', x: b.x, y: b.y, vx: b.vx, vy: b.vy, m: b.mass || 1, q: b.q || 0, r: b.r || 0.34, w: b.w || 0.8, h: b.h || 0.5, mu: b.mu || 0, Fexpr: b.Fexpr || '', status: b.statusText || '' })),
+          arcs: arcs.map(a => ({ id: a.id, name: a.name, mode: a.mode || 'inner', cx: a.cx, cy: a.cy, R: a.R, tubeW: a.tubeW || 0, a1: a.a1, a2: a.a2, mu: a.mu || 0 })),
+          surfaces: surfaces.map(s => ({ id: s.id, name: s.name, x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2, mu: s.mu || 0, beltSpeed: s.beltSpeed || 0 })),
+          springs: springs.map(s => ({ id: s.id, name: s.name, k: s.k, l0: s.l0 })),
+          ropes: ropes.map(r => ({ id: r.id, name: r.name, L: r.L, lastTension: r.lastTension || 0 })),
+          fields: fields.map(f => ({ id: f.id, name: f.name, fieldType: f.fieldType, Ex: f.Ex || 0, Ey: f.Ey || 0, B: f.B || 0, GM: f.GM || 0 }))
+        };
+      };
+
       window.addEventListener('load', () => {
         loadBrainDemo();
 
         renderExtraModulesGrid();
+        renderFeaturedPlazaGrid();
 
         renderHomeGrid();
         const hadBrainHash = tryLoadBrainHash();
@@ -6519,5 +7021,347 @@
         }
         if (rafId) cancelAnimationFrame(rafId);
         rafId = requestAnimationFrame(tick);
+      });
+    })();
+
+(function () {
+      const AI_STORE_KEY = 'physics_ai_cfg_v1';
+      const AI_PRESETS = {
+        deepseek: { label: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
+        kimi: { label: 'Kimi', baseUrl: 'https://api.moonshot.cn/v1', model: 'moonshot-v1-8k' },
+        qwen: { label: '通义千问', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus' },
+        zhipu: { label: '智谱 GLM', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4-flash' },
+        custom: { label: '自定义', baseUrl: '', model: '' }
+      };
+
+      const $id = id => document.getElementById(id);
+      let activeMode = 'brain';
+      let lastSnapshotText = '';
+
+      function loadAiCfg() {
+        try {
+          const raw = localStorage.getItem(AI_STORE_KEY);
+          if (raw) {
+            const p = JSON.parse(raw);
+            return { preset: p.preset || 'deepseek', baseUrl: p.baseUrl || AI_PRESETS.deepseek.baseUrl, model: p.model || AI_PRESETS.deepseek.model, apiKey: p.apiKey || '' };
+          }
+        } catch (e) {}
+        return { preset: 'deepseek', baseUrl: AI_PRESETS.deepseek.baseUrl, model: AI_PRESETS.deepseek.model, apiKey: '' };
+      }
+
+      function saveAiCfg(cfg) {
+        try { localStorage.setItem(AI_STORE_KEY, JSON.stringify(cfg)); } catch (e) {}
+        syncCfgStatusUI();
+      }
+
+      function syncCfgStatusUI() {
+        const cfg = loadAiCfg();
+        const st = $id('aiCfgStatusText');
+        if (!st) return;
+        if (cfg.apiKey && cfg.baseUrl && cfg.model) {
+          const label = AI_PRESETS[cfg.preset]?.label || '自定义';
+          st.textContent = `已配置：${label} · ${cfg.model}（仅存本地）`;
+          st.className = 'text-[11px] text-emerald-600 font-medium truncate';
+        } else {
+          st.textContent = '未配置 Key · 默认提供免 Key 本地定量诊断';
+          st.className = 'text-[11px] text-slate-500 truncate';
+        }
+        if ($id('aiBaseUrlInput')) $id('aiBaseUrlInput').value = cfg.baseUrl || '';
+        if ($id('aiModelInput')) $id('aiModelInput').value = cfg.model || '';
+        if ($id('aiApiKeyInput')) $id('aiApiKeyInput').value = cfg.apiKey || '';
+      }
+
+      function escHtml(s) {
+        return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+
+      function formatSimpleMd(md) {
+        let html = escHtml(md);
+        html = html.replace(/\*\*([^*]+)\*\*/g, '<strong class="font-bold text-slate-900">$1</strong>');
+        html = html.replace(/`([^`]+)`/g, '<code class="px-1 py-0.5 rounded bg-slate-200/70 text-[11px] font-mono">$1</code>');
+        html = html.replace(/^### (.+)$/gm, '<div class="font-bold text-slate-900 mt-2 mb-0.5">$1</div>');
+        html = html.replace(/^## (.+)$/gm, '<div class="font-bold text-slate-900 mt-2 mb-0.5">$1</div>');
+        html = html.replace(/^- (.+)$/gm, '<div class="pl-3 relative"><span class="absolute left-0 text-violet-500">•</span>$1</div>');
+        html = html.replace(/\n{2,}/g, '</div><div class="mt-2">');
+        html = html.replace(/\n/g, '<br/>');
+        return `<div>${html}</div>`;
+      }
+
+      function detectModeFromDOM() {
+        const vb = $id('viewBrain'), ve = $id('viewExtraLab'), vl = $id('viewLab');
+        if (vb && !vb.classList.contains('hidden')) return 'brain';
+        if (ve && !ve.classList.contains('hidden')) return 'extra';
+        if (vl && !vl.classList.contains('hidden')) return 'lab';
+        return 'brain';
+      }
+
+      function collectLocalDiagnostics(mode) {
+        const cards = [];
+        const lines = [];
+
+        if (mode === 'extra') {
+          const title = ($id('extraHeaderTitle')?.textContent || '拓展专题').trim();
+          const sub = ($id('extraHeaderSub')?.textContent || '').trim();
+          const badge = ($id('extraStatusBadge')?.textContent || '').trim();
+          const formula = ($id('extraFormulaNote')?.innerText || '').trim();
+          lines.push(`模式：${sub || '拓展专题'} | 模型：${title}`);
+          if (badge) lines.push(`当前状态：${badge}`);
+          if (formula) lines.push(`核心原理：${formula}`);
+
+          const readoutEls = Array.from(document.querySelectorAll('#extraReadouts > div'));
+          const metrics = readoutEls.map(d => {
+            const parts = Array.from(d.children).map(c => c.textContent.trim()).filter(Boolean);
+            return parts.length >= 2 ? { label: parts[0], value: parts[1] } : null;
+          }).filter(Boolean);
+
+          const paramEls = Array.from(document.querySelectorAll('#extraControls label, #extraControls [data-extra-param]'));
+          const pText = Array.from(document.querySelectorAll('#extraControls input[type="number"]')).map(inp => {
+            const wrap = inp.closest('div')?.parentElement;
+            const lbl = wrap?.querySelector('span')?.textContent?.trim() || inp.id || '参数';
+            return `${lbl}: ${inp.value}`;
+          });
+          if (pText.length) lines.push(`当前参数：${pText.join('，')}`);
+          if (metrics.length) lines.push(`实时读数：${metrics.map(m => `${m.label}=${m.value}`).join('，')}`);
+
+          cards.push({ title: `${title}${badge ? ' · ' + badge : ''}`, tone: 'violet', body: metrics.length ? metrics.map(m => `<span class="inline-block mr-2 mb-1 px-2 py-0.5 rounded bg-white border border-slate-200 text-[11px] font-medium">${escHtml(m.label)}：<b>${escHtml(m.value)}</b></span>`).join('') : '当前模型已就绪，可点击开始演示采集更多瞬时读数。' });
+          if (pText.length) cards.push({ title: '当前设定参数', tone: 'sky', body: escHtml(pText.join(' ｜ ')) });
+          if (formula) cards.push({ title: '核心物理关系', tone: 'emerald', body: escHtml(formula) });
+        } else if (mode === 'brain') {
+          const snap = typeof window.__getBrainDiagSnapshot === 'function' ? window.__getBrainDiagSnapshot() : null;
+          if (!snap || snap.bodies.length === 0) {
+            cards.push({ title: '暂无可分析物体', tone: 'amber', body: '画布上还没有小球或滑块。先添加一个物体并设置初速度或轨道，再打开诊断。' });
+            lines.push('模式：脑洞模式 | 状态：空场景');
+          } else {
+            const g = snap.g || 0;
+            lines.push(`模式：脑洞模式 | t=${snap.t.toFixed(2)}s | g=${g}m/s² | 物体=${snap.bodies.length} | 圆弧=${snap.arcs.length} | 直线轨=${snap.surfaces.length}`);
+            const bodySummary = snap.bodies.map(b => {
+              const spd = Math.hypot(b.vx, b.vy);
+              return `${b.name}(${b.m}kg, v=${spd.toFixed(2)}m/s, 位置(${b.x.toFixed(1)},${b.y.toFixed(1)}))`;
+            }).join('；');
+            lines.push('物体状态：' + bodySummary);
+
+            // Real Loop-the-Loop critical check for every arc + primary body
+            if (snap.arcs.length > 0 && g > 0) {
+              const b = snap.bodies[0];
+              const arc = snap.arcs[0];
+              const spd = Math.hypot(b.vx, b.vy);
+              const yBot = arc.cy + arc.R;
+              const yTop = arc.cy - arc.R;
+              const hAboveBot = yBot - b.y;
+              const ePerKgFromBot = 0.5 * spd * spd + g * hAboveBot;
+              const vTopSq = 2 * (ePerKgFromBot - 2 * g * arc.R);
+              const isTube = arc.mode === 'tube';
+              const vCritTop = isTube ? 0 : Math.sqrt(g * arc.R);
+              const hMinRelease = isTube ? 2 * arc.R : 2.5 * arc.R;
+              const vMinBot = isTube ? Math.sqrt(4 * g * arc.R) : Math.sqrt(5 * g * arc.R);
+              const canPass = isTube ? vTopSq >= 0 : vTopSq >= g * arc.R;
+              const vTopPred = vTopSq >= 0 ? Math.sqrt(vTopSq) : 0;
+              const eGap = (isTube ? 2 * g * arc.R : 2.5 * g * arc.R) - ePerKgFromBot;
+              const hasFric = arc.mu > 0.001 || snap.surfaces.some(s => s.mu > 0.001);
+
+              const verdict = canPass
+                ? `✅ 按当前机械能<b>可通过「${escHtml(arc.name)}」最高点</b>（预计最高点速度 <b>${vTopPred.toFixed(2)} m/s</b> ≥ 临界 ${vCritTop.toFixed(2)} m/s）`
+                : `⚠️ 按当前机械能<b>无法通过「${escHtml(arc.name)}」最高点</b>（缺能量 <b>${(eGap * b.m).toFixed(2)} J</b>）`;
+              const advice = canPass
+                ? (hasFric ? '注意：轨道存在摩擦损耗，实际最高点速度会略低于此光滑理论值。' : '光滑条件下可完整绕过最高点。')
+                : `光滑理论下：需把底端初速至少提到 <b>${vMinBot.toFixed(2)} m/s</b>，或把释放高度抬到圆环底端上方至少 <b>${hMinRelease.toFixed(2)} m</b>（当前仅 ${hAboveBot.toFixed(2)} m）。`;
+              cards.push({
+                title: `圆环最高点临界判据（${isTube ? '双壁圆管模型' : '单内壁轨道'} · R=${arc.R.toFixed(2)}m）`,
+                tone: canPass ? 'emerald' : 'amber',
+                body: `${verdict}<br/>${advice}`
+              });
+              lines.push(`圆环临界计算(${isTube ? '双壁圆管' : '单内壁'}, R=${arc.R}m)：最低端理论临界初速=${vMinBot.toFixed(2)}m/s，最小释放高度=${hMinRelease.toFixed(2)}m，当前相对底端高度=${hAboveBot.toFixed(2)}m，当前等效机械能/m=${ePerKgFromBot.toFixed(2)}J/kg，${canPass ? '可通过' : '无法通过，差能量' + (eGap * b.m).toFixed(2) + 'J'}`);
+            }
+
+            // Real Plank-Block momentum & co-speed check
+            const blocks = snap.bodies.filter(b => b.shape === 'block');
+            if (blocks.length >= 2) {
+              const a = blocks[0], bb = blocks[1];
+              const mSum = a.m + bb.m;
+              const vCom = (a.m * a.vx + bb.m * bb.vx) / mSum;
+              const muRed = (a.m * bb.m) / mSum;
+              const qHeat = 0.5 * muRed * (a.vx - bb.vx) ** 2;
+              cards.push({
+                title: '板块 / 双滑块动量守恒测算（假设地面光滑）',
+                tone: 'sky',
+                body: `理论共速 <b>v共 = ${vCom.toFixed(2)} m/s</b>；达到共速过程中，若无外力，系统相对滑动最多损耗动能 <b>ΔEk = ${qHeat.toFixed(2)} J</b>。`
+              });
+              lines.push(`双滑块测算：理论共速=${vCom.toFixed(2)}m/s，最大相对滑动生热=${qHeat.toFixed(2)}J`);
+            }
+
+            // Recorded critical events
+            if (snap.events && snap.events.length > 0) {
+              const evHtml = snap.events.map(ev => `• <b>t=${ev.t.toFixed(2)}s</b>：${escHtml(ev.label)}`).join('<br/>');
+              cards.push({ title: '已触发的关键事件', tone: 'violet', body: evHtml });
+              lines.push('关键事件：' + snap.events.map(ev => `t=${ev.t.toFixed(2)}s ${ev.label}`).join('；'));
+            }
+
+            // If no special model matched, show clean momentum/energy numbers
+            if (cards.length === 0) {
+              const px = snap.bodies.reduce((s, b) => s + b.m * b.vx, 0);
+              const ek = snap.bodies.reduce((s, b) => s + 0.5 * b.m * (b.vx * b.vx + b.vy * b.vy), 0);
+              cards.push({
+                title: `实时物理量采样 · t=${snap.t.toFixed(2)}s`,
+                tone: 'violet',
+                body: `水平总动量 <b>pₓ = ${px.toFixed(2)} kg·m/s</b> ｜ 总动能 <b>Eₖ = ${ek.toFixed(2)} J</b><br/>${escHtml(bodySummary)}`
+              });
+            }
+          }
+        } else {
+          const timeNow = ($id('timeDisplay')?.textContent || '').trim();
+          const readouts = Array.from(document.querySelectorAll('#viewLab .tabular')).map(el => el.innerText.replace(/\s+/g, ' ').trim()).filter(s => s && s.length < 80).slice(0, 12);
+          lines.push(`模式：普通模式力学实验 | 当前时刻：${timeNow}`);
+          if (readouts.length) lines.push(`实时读数：${readouts.join('，')}`);
+          cards.push({ title: `普通模式实时采样${timeNow ? ' · ' + timeNow : ''}`, tone: 'violet', body: readouts.length ? escHtml(readouts.join(' ｜ ')) : '点击开始演示或单步微调后重新采样，即可获得精确数值诊断。' });
+          cards.push({ title: '对比演示建议', tone: 'emerald', body: '可使用顶部「锁定参照」保留当前参数轨迹，再微调摩擦因数或初速度观察两条轨迹分叉。' });
+        }
+
+        lastSnapshotText = lines.join('\n');
+        return cards;
+      }
+
+      function renderLocalCards(mode) {
+        const box = $id('aiLocalDiagBox');
+        if (!box) return;
+        const cards = collectLocalDiagnostics(mode);
+        const toneMap = {
+          violet: 'bg-violet-50/70 border-violet-200 text-violet-900',
+          sky: 'bg-sky-50/70 border-sky-200 text-sky-900',
+          emerald: 'bg-emerald-50/70 border-emerald-200 text-emerald-900',
+          amber: 'bg-amber-50/70 border-amber-200 text-amber-900'
+        };
+        box.innerHTML = cards.map(c => `
+          <div class="rounded-lg border p-2.5 ${toneMap[c.tone] || toneMap.violet}">
+            <div class="text-[11px] font-bold mb-1">${escHtml(c.title)}</div>
+            <div class="text-[11.5px] leading-relaxed">${c.body}</div>
+          </div>
+        `).join('');
+      }
+
+      function openAiDiagModal(forcedMode) {
+        activeMode = forcedMode || detectModeFromDOM();
+        const badgeMap = { brain: '脑洞模式', extra: '拓展专题', lab: '普通模式' };
+        if ($id('aiDiagModeBadge')) $id('aiDiagModeBadge').textContent = badgeMap[activeMode] || '实验室';
+        syncCfgStatusUI();
+        renderLocalCards(activeMode);
+        $id('aiDiagModal').classList.remove('hidden');
+      }
+
+      async function askAi(questionText) {
+        const cfg = loadAiCfg();
+        const resBox = $id('aiResponseBox');
+        if (!cfg.apiKey || !cfg.baseUrl || !cfg.model) {
+          $id('aiCfgPanel').classList.remove('hidden');
+          resBox.classList.remove('hidden');
+          resBox.innerHTML = '<div class="text-amber-700 font-medium">尚未填写 API Key。请在上方「AI 设置」中选择 DeepSeek / Kimi / 通义千问 / 智谱 并填入 Key 后重试（也可用上方免 Key 本地定量诊断）。</div>';
+          return;
+        }
+        const q = (questionText || '').trim();
+        if (!q) return;
+
+        collectLocalDiagnostics(activeMode);
+        const btn = $id('btnAskAi');
+        const oldTxt = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = '思考中…';
+        resBox.classList.remove('hidden');
+        resBox.innerHTML = '<div class="text-violet-600 animate-pulse">正在结合真实仿真数据向大模型请求解析…</div>';
+
+        const url = cfg.baseUrl.replace(/\/+$/, '') + '/chat/completions';
+        try {
+          const resp = await fetch(url, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer ' + cfg.apiKey
+            },
+            body: JSON.stringify({
+              model: cfg.model,
+              temperature: 0.4,
+              messages: [
+                {
+                  role: 'system',
+                  content: '你是一位经验丰富的高中物理特级教师，正在配合交互式物理轨迹沙盒进行课堂讲解与仿真诊断。请严格基于下面给出的真实仿真数据回答，不要编造未出现的数值。回答简洁清晰、分点直观，突出物理机制、临界条件与可操作的调参建议。\n\n【当前实时仿真快照】\n' + lastSnapshotText
+                },
+                { role: 'user', content: q }
+              ]
+            })
+          });
+          if (!resp.ok) {
+            const errText = await resp.text().catch(() => '');
+            throw new Error(`HTTP ${resp.status}: ${errText.slice(0, 180) || resp.statusText}`);
+          }
+          const data = await resp.json();
+          const content = data?.choices?.[0]?.message?.content || '模型未返回文本内容，请检查模型名称是否正确。';
+          resBox.innerHTML = formatSimpleMd(content);
+        } catch (err) {
+          resBox.innerHTML = `<div class="text-rose-600 font-semibold">请求失败：${escHtml(err.message || err)}</div><div class="text-[11px] text-slate-500 mt-1">常见原因：API Key 无效/余额不足、Base URL 或模型名不匹配，或该接口限制浏览器直接跨域请求（CORS）。</div>`;
+        } finally {
+          btn.disabled = false;
+          btn.textContent = oldTxt;
+        }
+      }
+
+      window.addEventListener('DOMContentLoaded', () => {
+        syncCfgStatusUI();
+        if ($id('btnBrainAiDiag')) $id('btnBrainAiDiag').addEventListener('click', () => openAiDiagModal('brain'));
+        if ($id('btnExtraAiDiag')) $id('btnExtraAiDiag').addEventListener('click', () => openAiDiagModal('extra'));
+        if ($id('btnLabAiDiag')) $id('btnLabAiDiag').addEventListener('click', () => openAiDiagModal('lab'));
+        if ($id('btnCloseAiDiag')) $id('btnCloseAiDiag').addEventListener('click', () => $id('aiDiagModal').classList.add('hidden'));
+        if ($id('aiDiagModal')) $id('aiDiagModal').addEventListener('click', (e) => {
+          if (e.target.id === 'aiDiagModal') $id('aiDiagModal').classList.add('hidden');
+        });
+        if ($id('btnToggleAiCfg')) $id('btnToggleAiCfg').addEventListener('click', () => $id('aiCfgPanel').classList.toggle('hidden'));
+        if ($id('btnRefreshAiLocal')) $id('btnRefreshAiLocal').addEventListener('click', () => renderLocalCards(activeMode));
+
+        document.querySelectorAll('[data-ai-preset]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const k = btn.dataset.aiPreset;
+            const p = AI_PRESETS[k];
+            if (!p) return;
+            if (p.baseUrl) $id('aiBaseUrlInput').value = p.baseUrl;
+            if (p.model) $id('aiModelInput').value = p.model;
+            $id('aiPresetBtns').dataset.selected = k;
+            document.querySelectorAll('[data-ai-preset]').forEach(b => {
+              b.className = b === btn
+                ? 'text-[11px] font-bold px-2.5 py-1 rounded-lg border border-violet-500 bg-violet-600 text-white transition'
+                : 'text-[11px] font-semibold px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:border-violet-400 text-slate-700 transition';
+            });
+          });
+        });
+
+        if ($id('btnAiToggleKeyVis')) $id('btnAiToggleKeyVis').addEventListener('click', () => {
+          const inp = $id('aiApiKeyInput');
+          const show = inp.type === 'password';
+          inp.type = show ? 'text' : 'password';
+          $id('btnAiToggleKeyVis').textContent = show ? '隐藏' : '显示';
+        });
+
+        if ($id('btnSaveAiCfg')) $id('btnSaveAiCfg').addEventListener('click', () => {
+          const preset = $id('aiPresetBtns')?.dataset?.selected || loadAiCfg().preset || 'deepseek';
+          saveAiCfg({
+            preset,
+            baseUrl: ($id('aiBaseUrlInput').value || '').trim(),
+            model: ($id('aiModelInput').value || '').trim(),
+            apiKey: ($id('aiApiKeyInput').value || '').trim()
+          });
+          $id('aiCfgPanel').classList.add('hidden');
+        });
+
+        if ($id('btnClearAiCfg')) $id('btnClearAiCfg').addEventListener('click', () => {
+          const cur = loadAiCfg();
+          saveAiCfg({ ...cur, apiKey: '' });
+        });
+
+        if ($id('btnAskAi')) $id('btnAskAi').addEventListener('click', () => askAi($id('aiQuestionInput').value));
+        if ($id('aiQuestionInput')) $id('aiQuestionInput').addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' && !e.isComposing) askAi($id('aiQuestionInput').value);
+        });
+        document.querySelectorAll('[data-ai-quick]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            $id('aiQuestionInput').value = btn.dataset.aiQuick;
+            askAi(btn.dataset.aiQuick);
+          });
+        });
       });
     })();
