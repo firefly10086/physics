@@ -4351,6 +4351,9 @@
         prevTrails: {},  // bodyId -> [{ x, y }] ghost comparison from previous run
         ripples: [],     // { x, y, r, maxR, alpha, color }
         welds: [],       // { aId, bId, dx, dy } persistent e=0 sticky bonds
+        topdown: false,  // true = horizontal tabletop view (no screen-down gravity, friction f=μmg active)
+        tableMu: 0,      // default tabletop kinetic friction coefficient in topdown mode
+        alignGuides: [], // active Figma-style smart alignment & midpoint guide lines while dragging
         undoStack: [],
         redoStack: [],
         largeFont: false
@@ -4476,7 +4479,8 @@
 
       function loadBrainDemo() {
         brainState.g = 10;
-        el('btnBrainToggleG').textContent = 'g=10';
+        brainState.topdown = false;
+        syncBrainEnvBtn();
         brainState.playing = false;
         brainState.t = 0;
         brainState.cam = { x: 0, y: 0, zoom: 1.0 };
@@ -4563,7 +4567,8 @@
           ];
           brainState.selectedId = bob;
         }
-        el('btnBrainToggleG').textContent = brainState.g > 0 ? 'g=10' : '无重力';
+        brainState.topdown = false;
+        syncBrainEnvBtn();
         brainState.snapshot = JSON.stringify(brainState.entities);
         updateBrainPlayUI();
         renderBrainInspector();
@@ -4573,7 +4578,7 @@
       }
 
       function encodeBrainHash() {
-        const payload = { g: brainState.g, entities: brainState.entities.map(ent => ent.kind === 'body' ? { ...ent, trail: [] } : ent) };
+        const payload = { g: brainState.g, topdown: !!brainState.topdown, tableMu: brainState.tableMu || 0, entities: brainState.entities.map(ent => ent.kind === 'body' ? { ...ent, trail: [] } : ent) };
         const json = JSON.stringify(payload);
         const b64 = btoa(unescape(encodeURIComponent(json))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
         return '#brain=' + b64;
@@ -4588,11 +4593,13 @@
           const payload = JSON.parse(decodeURIComponent(escape(atob(b64))));
           if (payload && Array.isArray(payload.entities)) {
             brainState.g = typeof payload.g === 'number' ? payload.g : 10;
+            brainState.topdown = !!payload.topdown;
+            brainState.tableMu = typeof payload.tableMu === 'number' ? payload.tableMu : 0;
             brainState.entities = payload.entities;
             brainNextId = Math.max(1, ...payload.entities.map(e => (e.id || 0) + 1));
             brainState.selectedId = payload.entities[0]?.id || null;
             brainState.snapshot = JSON.stringify(brainState.entities);
-            el('btnBrainToggleG').textContent = brainState.g > 0 ? 'g=10' : '无重力';
+            syncBrainEnvBtn();
             brainState.events = [];
             brainState.history = {};
             return true;
@@ -4821,10 +4828,21 @@
         for (const b of bodies) {
           const mEff = b.massless ? 0.08 : Math.max(0.05, b.mass);
           const rec = extMap.get(b.id);
-          if (Math.abs(brainState.g) > 1e-4) {
+          if (!brainState.topdown && Math.abs(brainState.g) > 1e-4) {
             const gy = mEff * brainState.g;
             rec.fy += gy;
             rec.list.push({ name: 'G', fx: 0, fy: gy, color: '#475569' });
+          } else if (brainState.topdown) {
+            const muT = (b.mu && b.mu > 0) ? b.mu : (brainState.tableMu || 0);
+            const spdT = Math.hypot(b.vx, b.vy);
+            if (muT > 1e-4 && spdT > 0.015) {
+              const fT = muT * mEff * 10;
+              const ftx = -fT * (b.vx / spdT);
+              const fty = -fT * (b.vy / spdT);
+              rec.fx += ftx;
+              rec.fy += fty;
+              rec.list.push({ name: 'f', fx: ftx, fy: fty, color: '#ea580c' });
+            }
           }
           let fgx = 0, fgy = 0, fex = 0, fey = 0, fbx = 0, fby = 0;
           for (const f of fields) {
@@ -5071,8 +5089,15 @@
               list.push({ name: 'Fs', fx: rec.spFx, fy: rec.spFy, color: '#0d9488' });
             }
 
+            const _pvx = b.vx, _pvy = b.vy;
             b.vx += (rec.fx / rec.mEff) * dt;
             b.vy += (rec.fy / rec.mEff) * dt;
+            if (brainState.topdown) {
+              const muT = (b.mu && b.mu > 0) ? b.mu : (brainState.tableMu || 0);
+              if (muT > 1e-4 && Math.hypot(b.vx, b.vy) < 0.03 && (_pvx * b.vx + _pvy * b.vy) <= 0) {
+                b.vx = 0; b.vy = 0;
+              }
+            }
             b.x += b.vx * dt;
             b.y += b.vy * dt;
 
@@ -5860,6 +5885,39 @@
         }
 
         // 3.6 Collision Ripple Rings
+        for (const gd of brainState.alignGuides || []) {
+          ctx.save();
+          ctx.strokeStyle = gd.color || '#0ea5e9';
+          ctx.lineWidth = 1.4;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          if (gd.axis === 'x') {
+            const pxX = bWorldToPx(gd.val, 0).x;
+            ctx.moveTo(pxX, 0); ctx.lineTo(pxX, h);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.font = 'bold 10px sans-serif';
+            const tw = ctx.measureText(gd.label).width + 10;
+            ctx.fillStyle = gd.color || '#0ea5e9';
+            ctx.fillRect(pxX + 6, 14, tw, 18);
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+            ctx.fillText(gd.label, pxX + 11, 23);
+          } else {
+            const pyY = bWorldToPx(0, gd.val).y;
+            ctx.moveTo(0, pyY); ctx.lineTo(w, pyY);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.font = 'bold 10px sans-serif';
+            const tw = ctx.measureText(gd.label).width + 10;
+            ctx.fillStyle = gd.color || '#0ea5e9';
+            ctx.fillRect(12, pyY - 22, tw, 18);
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+            ctx.fillText(gd.label, 17, pyY - 13);
+          }
+          ctx.restore();
+        }
         for (const w of brainState.welds || []) {
           const ba = brainState.entities.find(x => x.id === w.aId);
           const bb = brainState.entities.find(x => x.id === w.bId);
@@ -6220,7 +6278,7 @@
         if (fitRopeBtn && ent.kind === 'rope') {
           fitRopeBtn.addEventListener('click', () => {
             const pa = getSpringEndPos(ent.a), pb = getSpringEndPos(ent.b);
-            ent.L = Math.max(0.2, Number(Math.hypot(pb.x - pa.x, pb.y - pa.y).toFixed(2)));
+            ent.L = Math.max(0.2, Math.hypot(pb.x - pa.x, pb.y - pa.y));
             saveBrainSnapshot(); renderBrainInspector(); renderBrain();
           });
         }
@@ -6229,7 +6287,7 @@
           fitSpringBtn.addEventListener('click', () => {
             pushBrainUndo();
             const pa = getSpringEndPos(ent.a), pb = getSpringEndPos(ent.b);
-            ent.l0 = Math.max(0.2, Number(Math.hypot(pb.x - pa.x, pb.y - pa.y).toFixed(2)));
+            ent.l0 = Math.max(0.2, Math.hypot(pb.x - pa.x, pb.y - pa.y));
             saveBrainSnapshot(); renderBrainInspector(); renderBrain();
             showToast(`弹簧原长已设为 ${ent.l0.toFixed(2)}m（当前弹力 F弹 = 0）`);
           });
@@ -6409,9 +6467,48 @@
         brainState.lintOpen = !brainState.lintOpen;
         el('brainLintDrawer').classList.toggle('hidden', !brainState.lintOpen);
       });
+      function syncBrainEnvBtn() {
+        const btn = el('btnBrainToggleG');
+        const bar = el('brainTopdownBar');
+        const inp = el('inpBrainTableMu');
+        if (!btn) return;
+        if (brainState.topdown) {
+          btn.textContent = '俯视桌面';
+          btn.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-300 transition';
+          if (bar) bar.classList.remove('hidden');
+          if (inp && document.activeElement !== inp) inp.value = brainState.tableMu || 0;
+        } else if (brainState.g > 0) {
+          btn.textContent = '侧视 g=10';
+          btn.className = 'text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 transition';
+          if (bar) bar.classList.add('hidden');
+        } else {
+          btn.textContent = '无重力';
+          btn.className = 'text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-300 transition';
+          if (bar) bar.classList.add('hidden');
+        }
+      }
+      if (el('inpBrainTableMu')) {
+        el('inpBrainTableMu').addEventListener('input', () => {
+          const v = parseFloat(el('inpBrainTableMu').value);
+          brainState.tableMu = Number.isFinite(v) ? Math.max(0, Math.min(2, v)) : 0;
+          renderBrain();
+        });
+      }
       el('btnBrainToggleG').addEventListener('click', () => {
-        brainState.g = brainState.g > 0 ? 0 : 10;
-        el('btnBrainToggleG').textContent = brainState.g > 0 ? 'g=10' : '无重力';
+        if (!brainState.topdown && brainState.g > 0) {
+          brainState.topdown = true;
+          brainState.g = 0;
+          showToast('已切换到「俯视桌面」：不向下坠落，桌面摩擦 f=μmg 正常生效');
+        } else if (brainState.topdown) {
+          brainState.topdown = false;
+          brainState.g = 0;
+          showToast('已切换到「无重力」：纯无外力/理想无摩擦平面');
+        } else {
+          brainState.topdown = false;
+          brainState.g = 10;
+          showToast('已切换到「侧视 g=10」：标准竖直重力场');
+        }
+        syncBrainEnvBtn();
         updateBrainLint();
       });
       if (el('btnBrainUndo')) el('btnBrainUndo').addEventListener('click', brainUndo);
@@ -6784,6 +6881,65 @@
               snapY = arc.cy + (dy / d) * targetR;
             }
           }
+          // Smart Alignment & Midpoint Bisector Guides (Figma-style)
+          const guides = [];
+          const flushSnapped = bestD < 0.34;
+          const otherBodies = brainState.entities.filter(it => it.kind === 'body' && it.id !== ent.id);
+          const hSurfs = brainState.entities.filter(it => it.kind === 'surface' && Math.abs(it.y1 - it.y2) < 0.08);
+          const vSurfs = brainState.entities.filter(it => it.kind === 'surface' && Math.abs(it.x1 - it.x2) < 0.08);
+
+          // Vertical guide (X align)
+          let bestXd = 0.24, guideX = null;
+          for (const ob of otherBodies) {
+            const dx = Math.abs(snapX - ob.x);
+            if (dx < bestXd) { bestXd = dx; guideX = { axis: 'x', val: ob.x, color: '#0ea5e9', label: '竖直对齐' }; }
+          }
+          for (let i = 0; i < otherBodies.length; i++) {
+            for (let j = i + 1; j < otherBodies.length; j++) {
+              const mx = 0.5 * (otherBodies[i].x + otherBodies[j].x);
+              const dx = Math.abs(snapX - mx);
+              if (dx < bestXd) { bestXd = dx; guideX = { axis: 'x', val: mx, color: '#0d9488', label: '等距中点' }; }
+            }
+          }
+          for (let i = 0; i < vSurfs.length; i++) {
+            for (let j = i + 1; j < vSurfs.length; j++) {
+              const mx = 0.5 * (vSurfs[i].x1 + vSurfs[j].x1);
+              if (Math.abs(vSurfs[i].x1 - vSurfs[j].x1) > 0.5) {
+                const dx = Math.abs(snapX - mx);
+                if (dx < bestXd) { bestXd = dx; guideX = { axis: 'x', val: mx, color: '#0d9488', label: '两轨平分' }; }
+              }
+            }
+          }
+          if (guideX) { snapX = guideX.val; guides.push(guideX); }
+
+          // Horizontal guide (Y align & two-track bisector) — only when not flush-snapped to a surface
+          if (!flushSnapped) {
+            let bestYd = 0.26, guideY = null;
+            for (const ob of otherBodies) {
+              const dy = Math.abs(snapY - ob.y);
+              if (dy < bestYd) { bestYd = dy; guideY = { axis: 'y', val: ob.y, color: '#0ea5e9', label: '水平对齐' }; }
+            }
+            for (let i = 0; i < otherBodies.length; i++) {
+              for (let j = i + 1; j < otherBodies.length; j++) {
+                const my = 0.5 * (otherBodies[i].y + otherBodies[j].y);
+                if (Math.abs(otherBodies[i].y - otherBodies[j].y) > 0.5) {
+                  const dy = Math.abs(snapY - my);
+                  if (dy < bestYd) { bestYd = dy; guideY = { axis: 'y', val: my, color: '#0d9488', label: '等距中点' }; }
+                }
+              }
+            }
+            for (let i = 0; i < hSurfs.length; i++) {
+              for (let j = i + 1; j < hSurfs.length; j++) {
+                const my = 0.5 * (hSurfs[i].y1 + hSurfs[j].y1);
+                if (Math.abs(hSurfs[i].y1 - hSurfs[j].y1) > 0.5) {
+                  const dy = Math.abs(snapY - my);
+                  if (dy < bestYd) { bestYd = dy; guideY = { axis: 'y', val: my, color: '#0d9488', label: '两轨平分中线' }; }
+                }
+              }
+            }
+            if (guideY) { snapY = guideY.val; guides.push(guideY); }
+          }
+          brainState.alignGuides = guides;
           ent.x = snapX; ent.y = snapY; ent.trail = [];
           if (!brainState.playing && brainState.t < 0.01) { ent.vx = 0; ent.vy = 0; }
           brainState.snapTarget = null;
@@ -6944,6 +7100,7 @@
         brainState.drag = null;
         brainState.snapTarget = null;
         brainState.angleSnapLabel = null;
+        brainState.alignGuides = [];
         brainCanvas.style.cursor = 'grab';
         renderBrain();
       });

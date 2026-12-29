@@ -169,9 +169,13 @@
     <div class="flex-1 flex flex-col lg:flex-row gap-3 p-2.5 lg:p-3 min-h-[520px]">
       <!-- Left Component Toolbox -->
       <aside class="w-full lg:w-56 shrink-0 bg-white rounded-xl border border-slate-200 p-3 space-y-3 shadow-sm">
-        <div class="text-xs font-bold text-slate-800 flex items-center justify-between">
+        <div class="text-xs font-bold text-slate-800 flex items-center justify-between gap-1">
           <span>+ 添加积木构件</span>
-          <button id="btnBrainToggleG" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 transition">g=10</button>
+          <button id="btnBrainToggleG" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 transition" title="点击切换：侧视 g=10 / 俯视桌面（不坠落但保留摩擦）/ 无重力">侧视 g=10</button>
+        </div>
+        <div id="brainTopdownBar" class="hidden rounded-lg bg-teal-50/90 border border-teal-200 px-2 py-1.5 flex items-center justify-between gap-2 text-[11px] text-teal-800">
+          <span class="font-semibold">水平桌面 μ</span>
+          <input id="inpBrainTableMu" type="number" min="0" max="2" step="0.05" value="0" class="w-14 text-xs font-bold text-right bg-white border border-teal-200 rounded px-1.5 py-0.5 outline-none tabular" title="桌面整体动摩擦因数（物体自身设了 μ 则优先用物体的）" />
         </div>
 
         <div class="space-y-1.5 text-xs">
